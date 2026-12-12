@@ -11,7 +11,7 @@ struct SettingsView: View {
         NavigationStack {
             Form {
                 Section {
-                    SaveDestinationPicker()
+                    SaveDestinationPicker(useMenuStyle: true)
                 } header: {
                     Text("保存先")
                 } footer: {
@@ -41,6 +41,9 @@ struct SettingsView: View {
                     } label: {
                         Label("YouTubeにサインインする", systemImage: "person.crop.circle")
                     }
+                    Button("サインイン状態を確認する") {
+                        Task { youTubeSignedIn = await YouTubeSessionManager.isSignedIn() }
+                    }
                     Toggle("サインインのCookieを取得に使う", isOn: $useCookies)
                     if !youTubeStatus.isEmpty {
                         Text(youTubeStatus)
@@ -64,9 +67,6 @@ struct SettingsView: View {
             }
             .navigationTitle("設定")
             .navigationBarTitleDisplayMode(.inline)
-            .task {
-                youTubeSignedIn = await YouTubeSessionManager.isSignedIn()
-            }
             .sheet(isPresented: $showYouTubeLogin, onDismiss: {
                 Task { youTubeSignedIn = await YouTubeSessionManager.isSignedIn() }
             }) {

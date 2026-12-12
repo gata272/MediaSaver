@@ -56,6 +56,8 @@ final class AppSettings: ObservableObject {
 
 /// 保存先の選択を1行で置く部品（「保存」タブ最上部と設定で共用）。
 struct SaveDestinationPicker: View {
+    /// Form内ではセグメンテッド表示が不安定な場合があるため、メニュー表示に切り替えられる。
+    var useMenuStyle = false
     @EnvironmentObject private var settings: AppSettings
 
     var body: some View {
@@ -64,13 +66,22 @@ struct SaveDestinationPicker: View {
                 Text("保存先")
                     .font(.subheadline.weight(.semibold))
                 Spacer()
-                Picker("保存先", selection: $settings.saveDestination) {
-                    ForEach(SaveDestination.allCases) { destination in
-                        Text(destination.label).tag(destination)
+                if useMenuStyle {
+                    Picker("保存先", selection: $settings.saveDestination) {
+                        ForEach(SaveDestination.allCases) { destination in
+                            Text(destination.label).tag(destination)
+                        }
                     }
+                    .pickerStyle(.menu)
+                } else {
+                    Picker("保存先", selection: $settings.saveDestination) {
+                        ForEach(SaveDestination.allCases) { destination in
+                            Text(destination.label).tag(destination)
+                        }
+                    }
+                    .pickerStyle(.segmented)
+                    .frame(maxWidth: 260)
                 }
-                .pickerStyle(.segmented)
-                .frame(maxWidth: 260)
             }
             Text(settings.saveDestination.detail)
                 .font(.caption)

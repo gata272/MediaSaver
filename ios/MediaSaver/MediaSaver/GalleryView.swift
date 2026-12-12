@@ -248,6 +248,9 @@ struct MediaGridView: View {
         }
         .fullScreenCover(item: $selection) { sel in
             MediaPagerView(model: model, initialId: sel.id)
+                .environmentObject(settings)
+                .environmentObject(library)
+                .environmentObject(favorites)
         }
     }
 

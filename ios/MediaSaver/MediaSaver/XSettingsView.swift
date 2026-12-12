@@ -10,8 +10,8 @@ struct XSettingsSection: View {
     @State private var showingLogin = false
     @State private var configured = false
 
+    @ViewBuilder
     var body: some View {
-        Group {
                 Section {
                     Button {
                         showingLogin = true
@@ -77,7 +77,6 @@ struct XSettingsSection: View {
                     }
                     .font(.subheadline)
                 }
-        }
         .onAppear {
                 authToken = KeychainHelper.get("auth_token") ?? ""
                 ct0 = KeychainHelper.get("ct0") ?? ""

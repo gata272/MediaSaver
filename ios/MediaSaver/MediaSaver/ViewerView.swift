@@ -115,6 +115,17 @@ struct MediaPagerView: View {
 
     private var items: [MediaItem] { model.items }
 
+    /// 全ページを一度に作らず、現在位置の前後だけを表示対象にする。
+    /// 大きい画像を多数同時に読み込むとメモリ不足で落ちるため。
+    private var windowItems: [MediaItem] {
+        guard let idx = items.firstIndex(where: { $0.id == currentId }) else {
+            return Array(items.prefix(5))
+        }
+        let lower = max(0, idx - 2)
+        let upper = min(items.count, idx + 3)
+        return Array(items[lower..<upper])
+    }
+
     private var current: MediaItem? {
         items.first { $0.id == currentId } ?? items.first
     }
@@ -123,7 +134,7 @@ struct MediaPagerView: View {
         NavigationStack {
             VStack(spacing: 0) {
                 TabView(selection: $currentId) {
-                    ForEach(items) { item in
+                    ForEach(windowItems) { item in
                         MediaPageView(item: item)
                             .tag(item.id)
                     }

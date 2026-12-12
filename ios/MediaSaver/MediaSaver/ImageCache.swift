@@ -4,8 +4,18 @@ import UIKit
 /// URLをキーにした画像・データのメモリキャッシュ。
 /// グリッド・ビューア・保存で共用し、同じ画像の再ダウンロードを防ぐ。
 enum ImageCache {
-    private static let images = NSCache<NSURL, UIImage>()
-    private static let datas = NSCache<NSURL, NSData>()
+    private static let images: NSCache<NSURL, UIImage> = {
+        let cache = NSCache<NSURL, UIImage>()
+        cache.totalCostLimit = 64 * 1024 * 1024
+        cache.countLimit = 60
+        return cache
+    }()
+    private static let datas: NSCache<NSURL, NSData> = {
+        let cache = NSCache<NSURL, NSData>()
+        cache.totalCostLimit = 32 * 1024 * 1024
+        cache.countLimit = 40
+        return cache
+    }()
 
     static func cachedImage(for url: URL) -> UIImage? {
         images.object(forKey: url as NSURL)
