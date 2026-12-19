@@ -9,6 +9,21 @@ struct LibraryView: View {
     @State private var shareTarget: ShareTarget? = nil
     @State private var alertPath: String? = nil
     @State private var notice: String? = nil
+    @State private var query = ""
+    @State private var sortOrder: Int = 0  // 0=新しい順 1=古い順 2=サイズ順 3=名前順
+
+    private var visibleItems: [LibraryItem] {
+        let q = query.trimmingCharacters(in: .whitespaces).lowercased()
+        var items = q.isEmpty ? library.items
+            : library.items.filter { $0.title.lowercased().contains(q) }
+        switch sortOrder {
+        case 1: items.sort { $0.savedAt < $1.savedAt }
+        case 2: items.sort { $0.sizeBytes > $1.sizeBytes }
+        case 3: items.sort { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
+        default: items.sort { $0.savedAt > $1.savedAt }
+        }
+        return items
+    }
 
     var body: some View {
         NavigationStack {
@@ -22,13 +37,17 @@ struct LibraryView: View {
                 } else {
                     List {
                         Section {
-                            LabeledContent("件数", value: "\(library.items.count) 件")
+                            LabeledContent("件数", value: query.isEmpty ? "\(library.items.count) 件" : "\(visibleItems.count) / \(library.items.count) 件")
                             LabeledContent("合計サイズ",
                                            value: ByteCountFormatter.string(fromByteCount: library.totalSizeBytes, countStyle: .file))
                         } header: {
                             Text("ライブラリ")
                         }
-                        ForEach(library.items) { item in
+                        if visibleItems.isEmpty {
+                            Text("「\(query)」に合うものはありません。")
+                                .foregroundStyle(.secondary)
+                        }
+                        ForEach(visibleItems) { item in
                             Button {
                                 open(item)
                             } label: {
@@ -50,7 +69,7 @@ struct LibraryView: View {
                                 }
                                 .frame(minHeight: 44)
                             }
-                            .buttonStyle(.plain)
+                            .pressable()
                             .swipeActions(edge: .trailing) {
                                 Button(role: .destructive) {
                                     library.remove(item)
@@ -102,6 +121,22 @@ struct LibraryView: View {
             }
             .navigationTitle("ライブラリ")
             .navigationBarTitleDisplayMode(.inline)
+            .searchable(text: $query, prompt: "タイトルで探す")
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Menu {
+                        Picker("並び替え", selection: $sortOrder) {
+                            Text("新しい順").tag(0)
+                            Text("古い順").tag(1)
+                            Text("サイズ順").tag(2)
+                            Text("名前順").tag(3)
+                        }
+                    } label: {
+                        Image(systemName: "arrow.up.arrow.down")
+                    }
+                    .accessibilityLabel("並び替え")
+                }
+            }
             .sheet(item: $shareTarget) { target in
                 ShareSheet(url: target.url)
             }
@@ -134,7 +169,7 @@ struct LibraryView: View {
         let kind = item.kind == "image" ? "画像" : (item.isAudio ? "音声" : "動画")
         let size = ByteCountFormatter.string(fromByteCount: item.sizeBytes, countStyle: .file)
         let date = item.savedAt.formatted(date: .abbreviated, time: .shortened)
-        return "\(kind) \(size) \(date)"
+        return "\(kind) ・ \(size) ・ \(date)"
     }
 
     private func open(_ item: LibraryItem) {

@@ -83,6 +83,15 @@ struct FavoritesView: View {
     @State private var username = ""
     @State private var isAdding = false
     @State private var errorMessage: String?
+    @State private var query = ""
+
+    private var visibleFavorites: [XUser] {
+        let q = query.trimmingCharacters(in: .whitespaces).lowercased()
+        guard !q.isEmpty else { return favorites.favorites }
+        return favorites.favorites.filter {
+            $0.name.lowercased().contains(q) || $0.screenName.lowercased().contains(q)
+        }
+    }
 
     var body: some View {
         NavigationStack {
@@ -116,7 +125,7 @@ struct FavoritesView: View {
                     .frame(maxWidth: .infinity)
                 } else {
                     List {
-                        ForEach(favorites.favorites, id: \.restId) { user in
+                        ForEach(visibleFavorites, id: \.restId) { user in
                             NavigationLink {
                                 UserGalleryScreen(username: user.screenName)
                             } label: {
@@ -142,13 +151,16 @@ struct FavoritesView: View {
                             }
                         }
                         .onDelete { offsets in
-                            favorites.remove(at: offsets)
+                            for i in offsets {
+                                favorites.remove(restId: visibleFavorites[i].restId)
+                            }
                         }
                     }
                     .listStyle(.plain)
                 }
             }
             .navigationTitle("お気に入り")
+            .searchable(text: $query, prompt: "名前・IDで探す")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 if !favorites.favorites.isEmpty {
