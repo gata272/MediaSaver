@@ -7,8 +7,8 @@ struct LibraryView: View {
     @State private var playing: PlayTarget? = nil
     @State private var viewingImage: PlayTarget? = nil
     @State private var shareTarget: ShareTarget? = nil
-    @State private var alertPath: String? = nil
     @State private var notice: String? = nil
+    @State private var noticeIsError = false
     @State private var query = ""
     @AppStorage("library_sort_order") private var sortOrder: Int = 0  // 0=新しい順 1=古い順 2=サイズ順 3=名前順
 
@@ -180,22 +180,16 @@ struct LibraryView: View {
             .fullScreenCover(item: $viewingImage) { target in
                 LibraryImageView(url: target.url)
             }
-            .alert("ファイルが見つかりません", isPresented: Binding(
-                get: { alertPath != nil },
-                set: { if !$0 { alertPath = nil } }
-            )) {
-                Button("閉じる", role: .cancel) { alertPath = nil }
-            } message: {
-                Text("保存場所を探しましたが見つかりませんでした。\n\(alertPath ?? "")")
+            .safeAreaInset(edge: .bottom) {
+                if let notice {
+                    InlineNoticeBanner(message: notice, isError: noticeIsError) {
+                        self.notice = nil
+                    }
+                    .padding(.horizontal, Theme.spaceM)
+                    .padding(.bottom, Theme.spaceS)
+                }
             }
-            .alert("保存", isPresented: Binding(
-                get: { notice != nil },
-                set: { if !$0 { notice = nil } }
-            )) {
-                Button("閉じる", role: .cancel) { notice = nil }
-            } message: {
-                Text(notice ?? "")
-            }
+            .animation(Theme.spring, value: notice)
         }
     }
 
@@ -208,7 +202,8 @@ struct LibraryView: View {
 
     private func open(_ item: LibraryItem) {
         guard let url = library.resolve(item) else {
-            alertPath = item.absolutePath
+            noticeIsError = true
+            notice = "ファイルが見つかりませんでした。\n\(item.absolutePath)"
             return
         }
         if item.kind == "image" {
@@ -222,26 +217,34 @@ struct LibraryView: View {
         if let url = library.resolve(item) {
             shareTarget = ShareTarget(url: url)
         } else {
-            alertPath = item.absolutePath
+            noticeIsError = true
+            notice = "ファイルが見つかりませんでした。\n\(item.absolutePath)"
         }
     }
 
     private func saveToPhotos(_ item: LibraryItem) async {
         guard let url = library.resolve(item) else {
-            alertPath = item.absolutePath
+            noticeIsError = true
+            notice = "ファイルが見つかりませんでした。\n\(item.absolutePath)"
             return
         }
         if item.kind == "image" {
             if let data = try? Data(contentsOf: url), await PhotoSaver.save(data: data) {
+                noticeIsError = false
                 notice = "写真アプリに保存しました"
+                Haptics.success()
             } else {
+                noticeIsError = true
                 notice = "写真への保存に失敗しました。写真へのアクセス許可を確認してください。"
+                Haptics.error()
             }
             return
         }
         let (ok, detail) = item.isAudio ? await MediaTools.saveAudioToPhotos(url)
                                         : await MediaTools.saveToPhotos(url)
+        noticeIsError = !ok
         notice = ok ? "写真アプリに保存しました" : "写真への保存に失敗しました：\(detail)"
+        if ok { Haptics.success() } else { Haptics.error() }
     }
 }
 

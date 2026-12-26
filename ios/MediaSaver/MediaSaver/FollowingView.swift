@@ -227,14 +227,21 @@ struct FollowingView: View {
                     }
                 }
             }
-            .alert("エラー", isPresented: Binding(
-                get: { model.errorMessage != nil },
-                set: { if !$0 { model.errorMessage = nil } }
-            )) {
-                Button("閉じる", role: .cancel) { model.errorMessage = nil }
-            } message: {
-                Text(model.errorMessage ?? "")
+            .safeAreaInset(edge: .bottom) {
+                if let message = model.errorMessage {
+                    InlineNoticeBanner(
+                        message: message, isError: true,
+                        actionTitle: model.myUserId != nil ? "再読み込み" : nil,
+                        action: model.myUserId != nil
+                            ? { Task { await model.reload() } } : nil
+                    ) {
+                        model.errorMessage = nil
+                    }
+                    .padding(.horizontal, Theme.spaceM)
+                    .padding(.bottom, Theme.spaceS)
+                }
             }
+            .animation(Theme.spring, value: model.errorMessage)
             .task {
                 await model.prepare()
             }

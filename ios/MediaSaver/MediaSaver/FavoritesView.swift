@@ -134,6 +134,14 @@ struct FavoritesView: View {
                 }
                 .padding(Theme.spaceM)
 
+                if let errorMessage {
+                    InlineNoticeBanner(message: errorMessage, isError: true) {
+                        self.errorMessage = nil
+                    }
+                    .padding(.horizontal, Theme.spaceM)
+                    .padding(.bottom, Theme.spaceS)
+                }
+
                 Divider().overlay(Theme.line)
 
                 if favorites.favorites.isEmpty {
@@ -181,14 +189,6 @@ struct FavoritesView: View {
                     }
                 }
             }
-            .alert("エラー", isPresented: Binding(
-                get: { errorMessage != nil },
-                set: { if !$0 { errorMessage = nil } }
-            )) {
-                Button("閉じる", role: .cancel) { errorMessage = nil }
-            } message: {
-                Text(errorMessage ?? "")
-            }
         }
     }
 
@@ -204,6 +204,7 @@ struct FavoritesView: View {
             } else {
                 favorites.add(user)
                 username = ""
+                Haptics.success()
             }
         } catch {
             errorMessage = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription

@@ -2,12 +2,12 @@ import SwiftUI
 import UIKit
 
 /// 全画面で共用する小さな部品。
-/// 原則: 強い色は朱色1色、区切りは細い線、ガラス／素材は浮遊する操作部品だけ。
+/// 原則: 強い色は青色1色、区切りは細い線、ガラス／素材は浮遊する操作部品だけ。
 /// 本文・一覧・ギャラリーは静かな紙色の面に置き、メディア自体を主役にする。
 
 // MARK: - 入力欄
 
-/// 紙色の上に置く入力欄。フォーカス中だけ朱色の細い枠で示す。
+/// 紙色の上に置く入力欄。フォーカス中だけ青色の細い枠で示す。
 struct AppInputFieldModifier: ViewModifier {
     var focused: Bool
 
@@ -237,6 +237,48 @@ struct StatusBanner: View {
     }
 }
 
+/// 閉じられるインライン通知。情報・失敗はモーダルにせず、その場に出す。
+/// 次の一手（再試行など）がある場合はボタン1つを添える。
+struct InlineNoticeBanner: View {
+    let message: String
+    var isError = false
+    var actionTitle: String? = nil
+    var action: (() -> Void)? = nil
+    var onClose: () -> Void
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: Theme.spaceS) {
+            Image(systemName: isError ? "exclamationmark.circle" : "checkmark.circle")
+                .foregroundStyle(isError ? Theme.accent : Color.secondary)
+            Text(message)
+                .font(.footnote)
+                .foregroundStyle(.primary)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+            if let actionTitle, let action {
+                Button(actionTitle, action: action)
+                    .font(.footnote.weight(.semibold))
+                    .frame(minHeight: 44)
+            }
+            Button(action: onClose) {
+                Image(systemName: "xmark")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                    .frame(width: 44, height: 44)
+            }
+            .accessibilityLabel("通知を閉じる")
+        }
+        .padding(.leading, 12)
+        .padding(.vertical, 4)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(isError ? Theme.accentSoft : Theme.placeholder)
+        .clipShape(RoundedRectangle(cornerRadius: Theme.radiusS, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: Theme.radiusS, style: .continuous)
+            .strokeBorder(Theme.line, lineWidth: 1))
+        .transition(.opacity.combined(with: .move(edge: .bottom)))
+    }
+}
+
 /// 線形の進捗（ダウンロード・一括保存）。数値は等幅で跳ねさせない。
 struct DownloadProgressView: View {
     /// 0...1。nil のときは不定形。
@@ -341,5 +383,9 @@ enum Haptics {
 
     static func success() {
         UINotificationFeedbackGenerator().notificationOccurred(.success)
+    }
+
+    static func error() {
+        UINotificationFeedbackGenerator().notificationOccurred(.error)
     }
 }

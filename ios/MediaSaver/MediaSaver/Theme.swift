@@ -2,9 +2,9 @@ import SwiftUI
 import UIKit
 
 /// 仮設工房の共通テーマ。
-/// 紙色の背景、墨色の文字、強い色は朱色1色のみ。余白は 8 / 16 / 24。
+/// 紙色の背景、墨色の文字、強い色は青色1色のみ。余白は 8 / 16 / 24。
 enum Theme {
-    static let accent = Color(red: 0.780, green: 0.243, blue: 0.114) // 朱色
+    static let accent = Color(red: 0.130, green: 0.380, blue: 0.780) // 青
     static let accentSoft = accent.opacity(0.12)
 
     static let spaceS: CGFloat = 8

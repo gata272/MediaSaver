@@ -103,6 +103,7 @@ struct MediaGridView: View {
     @State private var saveProgress: (done: Int, total: Int)? = nil
     @State private var saveTask: Task<Void, Never>? = nil
     @State private var notice: String? = nil
+    @State private var noticeIsError = false
 
     private let columns = [
         GridItem(.flexible(), spacing: Theme.gridSpacing),
@@ -266,22 +267,31 @@ struct MediaGridView: View {
         }
         .animation(Theme.spring, value: selecting)
         .animation(Theme.spring, value: saveProgress != nil)
-        .alert("エラー", isPresented: Binding(
-            get: { model.errorMessage != nil },
-            set: { if !$0 { model.errorMessage = nil } }
-        )) {
-            Button("閉じる", role: .cancel) { model.errorMessage = nil }
-        } message: {
-            Text(model.errorMessage ?? "")
+        .overlay(alignment: .top) {
+            if let message = model.errorMessage {
+                InlineNoticeBanner(
+                    message: message, isError: true,
+                    actionTitle: model.items.isEmpty ? nil : "再読み込み",
+                    action: model.items.isEmpty
+                        ? nil : { Task { await model.loadMore() } }
+                ) {
+                    model.errorMessage = nil
+                }
+                .padding(.horizontal, Theme.spaceM)
+                .padding(.top, Theme.spaceS)
+            }
         }
-        .alert("保存", isPresented: Binding(
-            get: { notice != nil },
-            set: { if !$0 { notice = nil } }
-        )) {
-            Button("閉じる", role: .cancel) { notice = nil }
-        } message: {
-            Text(notice ?? "")
+        .overlay(alignment: .bottom) {
+            if let notice, saveProgress == nil {
+                InlineNoticeBanner(message: notice, isError: noticeIsError) {
+                    self.notice = nil
+                }
+                .padding(.horizontal, Theme.spaceM)
+                .padding(.bottom, Theme.spaceS)
+            }
         }
+        .animation(Theme.spring, value: model.errorMessage)
+        .animation(Theme.spring, value: notice)
         .fullScreenCover(item: $selection) { sel in
             MediaPagerView(model: model, initialId: sel.id)
                 .environmentObject(settings)
@@ -397,7 +407,12 @@ struct MediaGridView: View {
             saveProgress = nil
             selecting = false
             checkedIDs = []
-            if !wasCancelled && failed == 0 { Haptics.success() }
+            if !wasCancelled && failed == 0 {
+                Haptics.success()
+            } else if failed > 0 {
+                Haptics.error()
+            }
+            noticeIsError = failed > 0
             if wasCancelled {
                 notice = "\(done)/\(targets.count)件まで保存して中止しました"
             } else if failed == 0 {

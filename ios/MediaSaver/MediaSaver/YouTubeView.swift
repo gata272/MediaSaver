@@ -432,6 +432,7 @@ struct YouTubeView: View {
             }
         }
         savedNote = notes.joined(separator: "\n")
+        if !notes.isEmpty && !isError { Haptics.success() }
     }
 
     // MARK: - 保存
@@ -440,6 +441,7 @@ struct YouTubeView: View {
         guard let current = resultFile else { return }
         resultItem = library.add(title: info?.title ?? "video", file: current, isAudio: resultIsAudio)
         savedNote = "ライブラリに保存しました"
+        Haptics.success()
     }
 
     private func savePhotos(_ file: URL, audio: Bool) async {
@@ -447,9 +449,11 @@ struct YouTubeView: View {
         if ok {
             savedNote = "写真アプリに保存しました"
             if isError { status = ""; isError = false }
+            Haptics.success()
         } else {
             status = "写真への保存に失敗しました：\(detail)"
             isError = true
+            Haptics.error()
         }
     }
 }

@@ -24,7 +24,7 @@ ctx.strokePath()
 ctx.setFillColor(red: 0.110, green: 0.102, blue: 0.090, alpha: 1)
 ctx.fillEllipse(in: CGRect(x: S * 0.30, y: S * 0.66, width: S * 0.09, height: S * 0.09))
 // vermilion down arrow into the tray
-ctx.setStrokeColor(red: 0.780, green: 0.243, blue: 0.114, alpha: 1)
+ctx.setStrokeColor(red: 0.130, green: 0.380, blue: 0.780, alpha: 1)
 ctx.setLineWidth(S * 0.075)
 ctx.setLineCap(.round)
 ctx.setLineJoin(.round)

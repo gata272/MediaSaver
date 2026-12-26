@@ -279,10 +279,12 @@ struct MediaPagerView: View {
                 savedIDs.insert(item.id)
                 Haptics.success()
             }
+            if !failed.isEmpty { Haptics.error() }
             savedMessage = failed.isEmpty
                 ? "\(settings.saveDestination.label)に保存しました"
                 : "保存に失敗しました（\(failed.joined(separator: "と"))）。写真へのアクセス許可を確認してください。"
         } catch {
+            Haptics.error()
             savedMessage = "保存に失敗しました：\(error.localizedDescription)"
         }
         isSaving = false
