@@ -6,6 +6,9 @@ import UIKit
 enum Theme {
     static let accent = Color(red: 0.130, green: 0.380, blue: 0.780) // 青
     static let accentSoft = accent.opacity(0.12)
+    /// 失敗・削除だけに使う意味色の赤（アクセントの青とは分ける）
+    static let danger = Color(uiColor: .systemRed)
+    static let dangerSoft = danger.opacity(0.10)
 
     static let spaceS: CGFloat = 8
     static let spaceM: CGFloat = 16

@@ -9,6 +9,7 @@ struct LibraryView: View {
     @State private var shareTarget: ShareTarget? = nil
     @State private var notice: String? = nil
     @State private var noticeIsError = false
+    @State private var undoTarget: (item: LibraryItem, trashed: URL)? = nil
     @State private var query = ""
     @AppStorage("library_sort_order") private var sortOrder: Int = 0  // 0=新しい順 1=古い順 2=サイズ順 3=名前順
 
@@ -103,7 +104,7 @@ struct LibraryView: View {
                             .listRowSeparatorTint(Theme.line)
                             .swipeActions(edge: .trailing) {
                                 Button(role: .destructive) {
-                                    library.remove(item)
+                                    deleteWithUndo(item)
                                 } label: {
                                     Label("削除する", systemImage: "trash")
                                 }
@@ -141,7 +142,7 @@ struct LibraryView: View {
                                 }
                                 Divider()
                                 Button(role: .destructive) {
-                                    library.remove(item)
+                                    deleteWithUndo(item)
                                 } label: {
                                     Label("削除する", systemImage: "trash")
                                 }
@@ -182,14 +183,36 @@ struct LibraryView: View {
             }
             .safeAreaInset(edge: .bottom) {
                 if let notice {
-                    InlineNoticeBanner(message: notice, isError: noticeIsError) {
+                    InlineNoticeBanner(message: notice, isError: noticeIsError,
+                                       actionTitle: undoTarget == nil ? nil : "元に戻す",
+                                       action: undoTarget == nil ? nil : {
+                                           if let undoTarget {
+                                               library.restore(undoTarget.item,
+                                                               from: undoTarget.trashed)
+                                           }
+                                           self.undoTarget = nil
+                                           self.notice = nil
+                                       }) {
                         self.notice = nil
+                        self.undoTarget = nil
                     }
                     .padding(.horizontal, Theme.spaceM)
                     .padding(.bottom, Theme.spaceS)
                 }
             }
             .animation(Theme.spring, value: notice)
+        }
+    }
+
+    private func deleteWithUndo(_ item: LibraryItem) {
+        let trashed = library.removeWithUndo(item)
+        noticeIsError = false
+        if let trashed {
+            undoTarget = (item, trashed)
+            notice = "「\(item.title)」を削除しました"
+        } else {
+            undoTarget = nil
+            notice = "削除しました"
         }
     }
 

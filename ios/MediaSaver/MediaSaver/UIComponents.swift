@@ -222,7 +222,7 @@ struct StatusBanner: View {
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: Theme.spaceS) {
             Image(systemName: isError ? "exclamationmark.circle" : "checkmark.circle")
-                .foregroundStyle(isError ? Theme.accent : Color.secondary)
+                .foregroundStyle(isError ? Theme.danger : Color.secondary)
             Text(message)
                 .font(.footnote)
                 .foregroundStyle(.primary)
@@ -231,7 +231,7 @@ struct StatusBanner: View {
         }
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(isError ? Theme.accentSoft : Theme.placeholder)
+        .background(isError ? Theme.dangerSoft : Theme.placeholder)
         .clipShape(RoundedRectangle(cornerRadius: Theme.radiusS, style: .continuous))
         .transition(.opacity.combined(with: .move(edge: .top)))
     }
@@ -249,7 +249,7 @@ struct InlineNoticeBanner: View {
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: Theme.spaceS) {
             Image(systemName: isError ? "exclamationmark.circle" : "checkmark.circle")
-                .foregroundStyle(isError ? Theme.accent : Color.secondary)
+                .foregroundStyle(isError ? Theme.danger : Color.secondary)
             Text(message)
                 .font(.footnote)
                 .foregroundStyle(.primary)
@@ -271,7 +271,7 @@ struct InlineNoticeBanner: View {
         .padding(.leading, 12)
         .padding(.vertical, 4)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(isError ? Theme.accentSoft : Theme.placeholder)
+        .background(isError ? Theme.dangerSoft : Theme.placeholder)
         .clipShape(RoundedRectangle(cornerRadius: Theme.radiusS, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: Theme.radiusS, style: .continuous)
             .strokeBorder(Theme.line, lineWidth: 1))

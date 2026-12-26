@@ -104,6 +104,39 @@ final class LibraryStore: ObservableObject {
         persist()
     }
 
+    /// 取り消し可能な削除。ファイルは一時退避し、戻り値で復元できる。
+    /// 退避先が返らなかった場合は通常削除として扱う。
+    func removeWithUndo(_ item: LibraryItem) -> URL? {
+        var trashed: URL? = nil
+        if let url = resolve(item) {
+            let dest = FileManager.default.temporaryDirectory
+                .appendingPathComponent("library-trash-\(item.id.uuidString)-\(url.lastPathComponent)")
+            try? FileManager.default.removeItem(at: dest)
+            if (try? FileManager.default.moveItem(at: url, to: dest)) != nil {
+                trashed = dest
+            } else {
+                try? FileManager.default.removeItem(at: url)
+            }
+        }
+        items.removeAll { $0.id == item.id }
+        persist()
+        return trashed
+    }
+
+    /// removeWithUndo で消した項目を元に戻す。
+    func restore(_ item: LibraryItem, from trashed: URL) {
+        let dest = DownloadManager.documentsDir
+            .appendingPathComponent(item.effectiveFileName)
+        try? FileManager.default.removeItem(at: dest)
+        guard (try? FileManager.default.moveItem(at: trashed, to: dest)) != nil else { return }
+        var restored = item
+        restored.absolutePath = dest.path
+        if !items.contains(where: { $0.id == item.id }) {
+            items.insert(restored, at: 0)
+        }
+        persist()
+    }
+
     /// 実ファイルの現在の場所を解決する。見つかれば記録のパスを更新（自己修復）して返す。
     func resolve(_ item: LibraryItem) -> URL? {
         let fm = FileManager.default
