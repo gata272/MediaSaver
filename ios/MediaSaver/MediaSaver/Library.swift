@@ -157,7 +157,8 @@ final class LibraryStore: ObservableObject {
     }
 }
 
-/// ライブラリ行のサムネイル（動画は1秒地点のフレーム、音声はアイコン）
+/// ライブラリ行のサムネイル（動画は1秒地点のフレーム、音声はアイコン）。
+/// 下地を先に置き、画像はフェードインするので行の高さは跳ねない。
 struct ThumbnailView: View {
     let item: LibraryItem
     let store: LibraryStore
@@ -165,19 +166,36 @@ struct ThumbnailView: View {
 
     var body: some View {
         ZStack {
-            RoundedRectangle(cornerRadius: 6)
-                .fill(Color.secondary.opacity(0.15))
+            Theme.placeholder
             if let image {
                 Image(uiImage: image)
                     .resizable()
                     .scaledToFill()
+                    .transition(.opacity)
             } else {
-                Image(systemName: item.kind == "image" ? "photo" : (item.isAudio ? "music.note" : "film"))
-                    .foregroundStyle(.secondary)
+                Image(systemName: item.kind == "image"
+                      ? "photo" : (item.isAudio ? "music.note" : "film"))
+                    .foregroundStyle(.tertiary)
             }
         }
-        .frame(width: 64, height: 36)
-        .clipShape(RoundedRectangle(cornerRadius: 6))
+        .frame(width: 72, height: 48)
+        .clipShape(RoundedRectangle(cornerRadius: Theme.radiusS, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: Theme.radiusS, style: .continuous)
+                .strokeBorder(Theme.line, lineWidth: 1)
+        )
+        .overlay(alignment: .bottomLeading) {
+            if item.kind != "image" && !item.isAudio && image != nil {
+                Image(systemName: "play.fill")
+                    .font(.caption2)
+                    .foregroundStyle(.white)
+                    .padding(5)
+                    .background(Color.black.opacity(0.45))
+                    .clipShape(Circle())
+                    .padding(4)
+            }
+        }
+        .animation(Theme.spring, value: image != nil)
         .task { await load() }
     }
 
@@ -191,7 +209,7 @@ struct ThumbnailView: View {
         let asset = AVURLAsset(url: url)
         let gen = AVAssetImageGenerator(asset: asset)
         gen.appliesPreferredTrackTransform = true
-        gen.maximumSize = CGSize(width: 192, height: 192)
+        gen.maximumSize = CGSize(width: 216, height: 144)
         if let result = try? await gen.image(at: CMTime(seconds: 1, preferredTimescale: 600)) {
             image = UIImage(cgImage: result.image)
         }
@@ -245,11 +263,15 @@ struct PlayerView: View {
             Button {
                 dismiss()
             } label: {
-                Image(systemName: "xmark.circle.fill")
-                    .font(.title)
-                    .symbolRenderingMode(.palette)
-                    .foregroundStyle(.white, .gray)
+                Image(systemName: "xmark")
+                    .font(.body.weight(.semibold))
+                    .foregroundStyle(.white)
+                    .frame(width: 44, height: 44)
+                    .background(.ultraThinMaterial)
+                    .clipShape(Circle())
             }
+            .pressable()
+            .accessibilityLabel("閉じる")
             .padding()
         }
         .onAppear {

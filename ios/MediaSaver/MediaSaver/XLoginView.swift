@@ -20,16 +20,26 @@ struct XLoginView: View {
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
-                HStack(spacing: 8) {
+                HStack(spacing: Theme.spaceS) {
                     Image(systemName: captured ? "checkmark.circle.fill" : "info.circle")
-                        .foregroundStyle(captured ? Theme.accent : .secondary)
+                        .foregroundStyle(captured ? Theme.accent : Color.secondary)
+                        .contentTransition(.symbolEffect(.replace))
                     Text(statusText)
                         .font(.caption)
                         .foregroundStyle(.secondary)
-                    Spacer()
+                        .fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 0)
+                    if captured {
+                        Button("閉じる") { dismiss() }
+                            .font(.subheadline.weight(.semibold))
+                            .frame(minHeight: 44)
+                    }
                 }
-                .padding(10)
-                .background(Color(.secondarySystemBackground))
+                .padding(.horizontal, Theme.spaceM)
+                .padding(.vertical, Theme.spaceS)
+                .background(captured ? Theme.accentSoft : Theme.pageBackground)
+                .animation(Theme.spring, value: captured)
+                Divider().overlay(Theme.line)
 
                 LoginWebView(box: box) {
                     checkCookies()
@@ -37,6 +47,7 @@ struct XLoginView: View {
             }
             .navigationTitle("Xにログイン")
             .navigationBarTitleDisplayMode(.inline)
+            .appChrome()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("閉じる") { dismiss() }

@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 /// お気に入りアカウントの保存（端末内のみ）
 @MainActor
@@ -84,6 +85,7 @@ struct FavoritesView: View {
     @State private var isAdding = false
     @State private var errorMessage: String?
     @State private var query = ""
+    @FocusState private var inputFocused: Bool
 
     private var visibleFavorites: [XUser] {
         let q = query.trimmingCharacters(in: .whitespaces).lowercased()
@@ -96,59 +98,66 @@ struct FavoritesView: View {
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
-                HStack(spacing: 8) {
-                    TextField("Xアカウント", text: $username, prompt: Text("例: nasa"))
-                        .textFieldStyle(.roundedBorder)
-                        .autocorrectionDisabled()
-                        .textInputAutocapitalization(.never)
-                        .onSubmit { Task { await add() } }
-                    Button("お気に入りに追加する") {
+                HStack(spacing: Theme.spaceS) {
+                    HStack(spacing: 0) {
+                        TextField("Xアカウント", text: $username, prompt: Text("@アカウント"))
+                            .autocorrectionDisabled()
+                            .textInputAutocapitalization(.never)
+                            .submitLabel(.done)
+                            .focused($inputFocused)
+                            .onSubmit { Task { await add() } }
+                        ClearTextButton(text: $username)
+                    }
+                    .appInputField(focused: inputFocused)
+                    // 貼り付けたらそのまま追加する（貼る→追加の2手を1手に）
+                    PasteIconButton(accessibilityLabel: "アカウントを貼り付けて追加") {
+                        if let pasted = UIPasteboard.general.string {
+                            username = GalleryView.accountName(from: pasted)
+                            inputFocused = false
+                            Task { await add() }
+                        }
+                    }
+                    Button {
                         Task { await add() }
+                    } label: {
+                        if isAdding {
+                            ProgressView()
+                                .tint(.white)
+                                .frame(minWidth: 64, minHeight: 44)
+                        } else {
+                            Text("追加する")
+                                .frame(minHeight: 44)
+                        }
                     }
                     .primaryButton()
                     .disabled(username.trimmingCharacters(in: .whitespaces).isEmpty || isAdding)
                 }
-                .padding(12)
+                .padding(Theme.spaceM)
+
+                Divider().overlay(Theme.line)
 
                 if favorites.favorites.isEmpty {
-                    VStack(spacing: 8) {
-                        Spacer()
-                        Image(systemName: "star")
-                            .font(.largeTitle)
-                            .foregroundStyle(.secondary)
-                        Text("お気に入りはまだありません。上の欄にアカウントを入れて追加するか、画像一覧やフォロー中の星印から登録できます。")
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
-                            .multilineTextAlignment(.center)
-                        Spacer()
-                    }
-                    .frame(maxWidth: .infinity)
+                    EmptyStateView(
+                        systemImage: "star",
+                        title: "お気に入りはまだありません",
+                        message: "上の欄から追加するか、画像一覧・フォロー中の星印から登録できます。"
+                    )
+                } else if visibleFavorites.isEmpty {
+                    EmptyStateView(
+                        systemImage: "magnifyingglass",
+                        title: "見つかりませんでした",
+                        message: "「\(query)」に合うアカウントはありません。"
+                    )
                 } else {
                     List {
                         ForEach(visibleFavorites, id: \.restId) { user in
                             NavigationLink {
                                 UserGalleryScreen(username: user.screenName)
                             } label: {
-                                HStack(spacing: 12) {
-                                    AsyncImage(url: user.avatarURL) { image in
-                                        image.resizable().scaledToFill()
-                                    } placeholder: {
-                                        Color.gray.opacity(0.3)
-                                    }
-                                    .frame(width: 44, height: 44)
-                                    .clipShape(Circle())
-                                    VStack(alignment: .leading, spacing: 2) {
-                                        Text(user.name)
-                                            .font(.body)
-                                            .fontWeight(.medium)
-                                            .lineLimit(1)
-                                        Text("@\(user.screenName)")
-                                            .font(.subheadline)
-                                            .foregroundStyle(.secondary)
-                                    }
-                                }
-                                .padding(.vertical, 2)
+                                AccountRow(user: user)
                             }
+                            .listRowBackground(Theme.cardBackground)
+                            .listRowSeparatorTint(Theme.line)
                         }
                         .onDelete { offsets in
                             for i in offsets {
@@ -157,11 +166,14 @@ struct FavoritesView: View {
                         }
                     }
                     .listStyle(.plain)
+                    .scrollContentBackground(.hidden)
                 }
             }
+            .background(Theme.pageBackground)
             .navigationTitle("お気に入り")
             .searchable(text: $query, prompt: "名前・IDで探す")
             .navigationBarTitleDisplayMode(.inline)
+            .appChrome()
             .toolbar {
                 if !favorites.favorites.isEmpty {
                     ToolbarItem(placement: .topBarTrailing) {

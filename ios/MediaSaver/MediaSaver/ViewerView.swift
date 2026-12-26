@@ -27,6 +27,13 @@ struct ZoomableImageView: UIViewRepresentable {
             imageView.heightAnchor.constraint(equalTo: scrollView.frameLayoutGuide.heightAnchor),
         ])
         context.coordinator.imageView = imageView
+        // ダブルタップで拡大／戻す（ピンチより手数が少ない）
+        let doubleTap = UITapGestureRecognizer(
+            target: context.coordinator,
+            action: #selector(Coordinator.handleDoubleTap(_:)))
+        doubleTap.numberOfTapsRequired = 2
+        scrollView.addGestureRecognizer(doubleTap)
+        context.coordinator.scrollView = scrollView
         return scrollView
     }
 
@@ -43,8 +50,25 @@ struct ZoomableImageView: UIViewRepresentable {
 
     final class Coordinator: NSObject, UIScrollViewDelegate {
         weak var imageView: UIImageView?
+        weak var scrollView: UIScrollView?
+
         func viewForZooming(in scrollView: UIScrollView) -> UIView? {
             imageView
+        }
+
+        @objc func handleDoubleTap(_ gesture: UITapGestureRecognizer) {
+            guard let scrollView else { return }
+            if scrollView.zoomScale > scrollView.minimumZoomScale {
+                scrollView.setZoomScale(scrollView.minimumZoomScale, animated: true)
+            } else {
+                let point = gesture.location(in: imageView)
+                let size = CGSize(width: scrollView.bounds.width / 2.5,
+                                  height: scrollView.bounds.height / 2.5)
+                let rect = CGRect(x: point.x - size.width / 2,
+                                  y: point.y - size.height / 2,
+                                  width: size.width, height: size.height)
+                scrollView.zoom(to: rect, animated: true)
+            }
         }
     }
 }
@@ -61,15 +85,28 @@ struct MediaPageView: View {
             Color.black
             if let image {
                 ZoomableImageView(image: image)
+                    .transition(.opacity)
             } else if failed {
-                Image(systemName: "exclamationmark.triangle")
-                    .font(.largeTitle)
-                    .foregroundStyle(.white.opacity(0.7))
+                VStack(spacing: Theme.spaceM) {
+                    Image(systemName: "exclamationmark.triangle")
+                        .font(.largeTitle)
+                        .foregroundStyle(.white.opacity(0.7))
+                    Text("読み込めませんでした")
+                        .font(.subheadline)
+                        .foregroundStyle(.white.opacity(0.85))
+                }
             } else {
-                ProgressView()
-                    .tint(.white)
+                VStack(spacing: Theme.spaceM) {
+                    ProgressView()
+                        .controlSize(.large)
+                        .tint(.white)
+                    Text("読み込み中…")
+                        .font(.caption)
+                        .foregroundStyle(.white.opacity(0.7))
+                }
             }
         }
+        .animation(Theme.spring, value: image != nil)
         .task(id: item.id) {
             image = nil
             failed = false
@@ -107,6 +144,7 @@ struct MediaPagerView: View {
     @State private var currentId: String
     @State private var isSaving = false
     @State private var savedMessage: String?
+    @State private var savedIDs: Set<String> = []
 
     init(model: GalleryViewModel, initialId: String) {
         _model = ObservedObject(wrappedValue: model)
@@ -160,42 +198,65 @@ struct MediaPagerView: View {
                             Spacer()
                             if items.count > 1, let index = items.firstIndex(of: item) {
                                 Text("\(index + 1) / \(items.count)")
-                                    .font(.caption)
+                                    .font(.caption.monospacedDigit())
                                     .foregroundStyle(.secondary)
+                                    .padding(.horizontal, 10)
+                                    .frame(minHeight: 24)
+                                    .background(Theme.placeholder)
+                                    .clipShape(Capsule())
                             }
                         }
                         HStack(spacing: 12) {
                             Button {
                                 Task { await save(item) }
                             } label: {
-                                Label(isSaving ? "保存中…" : "画像を保存する", systemImage: "square.and.arrow.down")
+                                if isSaving {
+                                    HStack(spacing: Theme.spaceS) {
+                                        ProgressView().tint(.white)
+                                        Text("保存中…")
+                                    }
+                                    .frame(maxWidth: .infinity, minHeight: 44)
+                                } else if savedIDs.contains(item.id) {
+                                    Label("保存済み", systemImage: "checkmark.circle.fill")
+                                        .frame(maxWidth: .infinity, minHeight: 44)
+                                } else {
+                                    Label("画像を保存する", systemImage: "square.and.arrow.down")
+                                        .frame(maxWidth: .infinity, minHeight: 44)
+                                }
                             }
                             .primaryButton()
-                            .disabled(isSaving)
+                            .disabled(isSaving || savedIDs.contains(item.id))
                             if let url = item.origURL {
                                 ShareLink(item: url) {
-                                    Label("共有する", systemImage: "square.and.arrow.up")
+                                    Image(systemName: "square.and.arrow.up")
+                                        .frame(width: 44, height: 44)
                                 }
                                 .buttonStyle(.bordered)
+                                .accessibilityLabel("共有する")
                             }
                             if let url = item.tweetURL {
                                 Link(destination: url) {
-                                    Label("ポストを開く", systemImage: "link")
+                                    Image(systemName: "link")
+                                        .frame(width: 44, height: 44)
                                 }
                                 .buttonStyle(.bordered)
+                                .accessibilityLabel("ポストを開く")
                             }
                         }
                         if let savedMessage {
-                            Text(savedMessage)
-                                .font(.caption)
-                                .foregroundStyle(savedMessage.contains("失敗") ? Color.red : Color.secondary)
+                            StatusBanner(message: savedMessage,
+                                         isError: savedMessage.contains("失敗"))
                         }
                     }
-                    .padding()
+                    .padding(Theme.spaceM)
+                    .background(Theme.pageBackground)
+                    .animation(Theme.spring, value: savedMessage)
+                    .animation(Theme.spring, value: savedIDs.contains(item.id))
                 }
             }
             .navigationTitle("画像")
             .navigationBarTitleDisplayMode(.inline)
+            .appChrome()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("閉じる") { dismiss() }
@@ -214,6 +275,10 @@ struct MediaPagerView: View {
             let failed = await ImageSaveService.save(
                 data: data, title: title,
                 destination: settings.saveDestination, library: library)
+            if failed.isEmpty {
+                savedIDs.insert(item.id)
+                Haptics.success()
+            }
             savedMessage = failed.isEmpty
                 ? "\(settings.saveDestination.label)に保存しました"
                 : "保存に失敗しました（\(failed.joined(separator: "と"))）。写真へのアクセス許可を確認してください。"

@@ -58,6 +58,7 @@ struct YouTubeLoginView: View {
             YouTubeWebView()
                 .navigationTitle("YouTube サインイン")
                 .navigationBarTitleDisplayMode(.inline)
+                .appChrome()
                 .toolbar {
                     ToolbarItem(placement: .confirmationAction) {
                         Button("閉じる") { onClose() }

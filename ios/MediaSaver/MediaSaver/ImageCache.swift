@@ -45,29 +45,50 @@ enum ImageCache {
     }
 }
 
-/// キャッシュ経由で画像を表示するビュー（グリッドやアバター用）
+/// キャッシュ経由で画像を表示するビュー（グリッドやアバター用）。
+/// 読み込み中は同じ大きさの下地を置き、画像はフェードインするのでレイアウトは跳ねない。
 struct CachedImage: View {
     var url: URL?
+    var placeholderSystemImage = "photo"
     @State private var image: UIImage?
+    @State private var failed = false
 
     var body: some View {
         ZStack {
+            Theme.placeholder
             if let image {
                 Image(uiImage: image)
                     .resizable()
                     .scaledToFill()
+                    .transition(.opacity)
             } else {
-                Color.gray.opacity(0.25)
+                Image(systemName: failed ? "exclamationmark.circle" : placeholderSystemImage)
+                    .font(.body)
+                    .foregroundStyle(.tertiary)
             }
         }
+        .clipped()
+        .animation(Theme.spring, value: image != nil)
         .task(id: url) {
-            image = nil
-            guard let url else { return }
+            failed = false
+            guard let url else {
+                image = nil
+                failed = true
+                return
+            }
             if let hit = ImageCache.cachedImage(for: url) {
                 image = hit
                 return
             }
-            image = try? await ImageCache.loadImage(url)
+            image = nil
+            do {
+                let loaded = try await ImageCache.loadImage(url)
+                guard !Task.isCancelled else { return }
+                image = loaded
+            } catch {
+                guard !Task.isCancelled else { return }
+                failed = true
+            }
         }
     }
 }

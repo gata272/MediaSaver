@@ -10,7 +10,7 @@ struct LibraryView: View {
     @State private var alertPath: String? = nil
     @State private var notice: String? = nil
     @State private var query = ""
-    @State private var sortOrder: Int = 0  // 0=新しい順 1=古い順 2=サイズ順 3=名前順
+    @AppStorage("library_sort_order") private var sortOrder: Int = 0  // 0=新しい順 1=古い順 2=サイズ順 3=名前順
 
     private var visibleItems: [LibraryItem] {
         let q = query.trimmingCharacters(in: .whitespaces).lowercased()
@@ -29,23 +29,47 @@ struct LibraryView: View {
         NavigationStack {
             Group {
                 if library.items.isEmpty {
-                    ContentUnavailableView {
-                        Label("ライブラリは空です", systemImage: "play.square.stack")
-                    } description: {
-                        Text("保存先を「ライブラリ」か「両方」にして保存すると、ここに表示されます。")
-                    }
+                    EmptyStateView(
+                        systemImage: "play.square.stack",
+                        title: "ライブラリは空です",
+                        message: "保存先を「ライブラリ」か「両方」にして保存すると、ここに表示されます。"
+                    )
                 } else {
                     List {
                         Section {
-                            LabeledContent("件数", value: query.isEmpty ? "\(library.items.count) 件" : "\(visibleItems.count) / \(library.items.count) 件")
-                            LabeledContent("合計サイズ",
-                                           value: ByteCountFormatter.string(fromByteCount: library.totalSizeBytes, countStyle: .file))
-                        } header: {
-                            Text("ライブラリ")
+                            HStack(spacing: Theme.spaceL) {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(query.isEmpty
+                                         ? "\(library.items.count)"
+                                         : "\(visibleItems.count) / \(library.items.count)")
+                                        .font(.title3.weight(.semibold).monospacedDigit())
+                                    Text("件数")
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                }
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(ByteCountFormatter.string(
+                                        fromByteCount: library.totalSizeBytes, countStyle: .file))
+                                        .font(.title3.weight(.semibold).monospacedDigit())
+                                    Text("合計サイズ")
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                }
+                                Spacer()
+                            }
+                            .padding(.vertical, 4)
+                            .listRowBackground(Color.clear)
+                            .listRowSeparator(.hidden)
                         }
                         if visibleItems.isEmpty {
-                            Text("「\(query)」に合うものはありません。")
-                                .foregroundStyle(.secondary)
+                            EmptyStateView(
+                                systemImage: "magnifyingglass",
+                                title: "見つかりませんでした",
+                                message: "「\(query)」に合うものはありません。"
+                            )
+                            .frame(minHeight: 240)
+                            .listRowBackground(Color.clear)
+                            .listRowSeparator(.hidden)
                         }
                         ForEach(visibleItems) { item in
                             Button {
@@ -53,23 +77,30 @@ struct LibraryView: View {
                             } label: {
                                 HStack(spacing: 12) {
                                     ThumbnailView(item: item, store: library)
-                                    VStack(alignment: .leading, spacing: 2) {
+                                    VStack(alignment: .leading, spacing: 3) {
                                         Text(item.title)
-                                            .font(.subheadline)
+                                            .font(.subheadline.weight(.medium))
                                             .lineLimit(2)
                                             .foregroundStyle(.primary)
                                         Text(metaLine(item))
                                             .font(.caption)
                                             .foregroundStyle(.secondary)
                                             .monospacedDigit()
+                                            .lineLimit(1)
                                     }
-                                    Spacer()
-                                    Image(systemName: item.kind == "image" ? "photo" : "play.circle.fill")
-                                        .foregroundStyle(.secondary)
+                                    Spacer(minLength: 0)
+                                    Image(systemName: item.kind == "image"
+                                          ? "photo" : "play.circle.fill")
+                                        .font(.title3)
+                                        .foregroundStyle(item.kind == "image"
+                                                         ? Color.secondary : Theme.accent)
                                 }
-                                .frame(minHeight: 44)
+                                .frame(minHeight: 56)
+                                .contentShape(Rectangle())
                             }
                             .pressable()
+                            .listRowBackground(Theme.cardBackground)
+                            .listRowSeparatorTint(Theme.line)
                             .swipeActions(edge: .trailing) {
                                 Button(role: .destructive) {
                                     library.remove(item)
@@ -119,8 +150,11 @@ struct LibraryView: View {
                     }
                 }
             }
+            .scrollContentBackground(.hidden)
+            .background(Theme.pageBackground)
             .navigationTitle("ライブラリ")
             .navigationBarTitleDisplayMode(.inline)
+            .appChrome()
             .searchable(text: $query, prompt: "タイトルで探す")
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -223,8 +257,13 @@ struct LibraryImageView: View {
                 if let data = try? Data(contentsOf: url), let image = UIImage(data: data) {
                     ZoomableImageView(image: image)
                 } else {
-                    Text("画像を読み込めませんでした")
-                        .foregroundStyle(.white)
+                    VStack(spacing: Theme.spaceM) {
+                        Image(systemName: "exclamationmark.triangle")
+                            .font(.largeTitle)
+                            .foregroundStyle(.white.opacity(0.7))
+                        Text("画像を読み込めませんでした")
+                            .foregroundStyle(.white.opacity(0.85))
+                    }
                 }
             }
             .navigationTitle("画像")

@@ -14,26 +14,24 @@ struct SettingsView: View {
                     SaveDestinationPicker(useMenuStyle: true)
                 } header: {
                     Text("保存先")
-                } footer: {
-                    Text("「保存」タブと各画面の最上部でも変えられます。")
                 }
 
                 XSettingsSection()
 
                 Section {
                     HStack {
-                        Text(youTubeSignedIn ? "状態：サインイン済み" : "状態：未サインイン")
-                            .font(.subheadline)
+                        Text("状態")
                         Spacer()
-                        if youTubeSignedIn {
-                            Button("サインアウトする", role: .destructive) {
-                                Task {
-                                    await YouTubeSessionManager.clearYouTubeData()
-                                    youTubeSignedIn = false
-                                    youTubeStatus = "サインアウトしました"
-                                }
+                        StatusPill(title: youTubeSignedIn ? "サインイン済み" : "未サインイン",
+                                   isActive: youTubeSignedIn)
+                    }
+                    if youTubeSignedIn {
+                        Button("サインアウトする", role: .destructive) {
+                            Task {
+                                await YouTubeSessionManager.clearYouTubeData()
+                                youTubeSignedIn = false
+                                youTubeStatus = "サインアウトしました"
                             }
-                            .font(.subheadline)
                         }
                     }
                     Button {
@@ -53,20 +51,22 @@ struct SettingsView: View {
                 } header: {
                     Text("YouTubeアカウント")
                 } footer: {
-                    Text("サインインはGoogleの公式ページ上で行います。パスワードがこのアプリに渡ることはありません。CookieはWebViewのデータストア内だけにあり、送信先は youtube.com のみです。「取得」でアプリが落ちる場合は、Cookieを使う設定をオフのまま使ってください。")
+                    Text("サインインはGoogleの公式ページ上で行います。CookieはWebView内だけにあり、送信先は youtube.com のみです。")
                 }
 
-                Section("YouTube動画の注意") {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text("YouTube側がダウンロードを拒否する動画（403）があります。取得できるかどうかは動画ごとに変わります。")
-                        Text("署名付きURLしか返らない動画や、POトークンが必要な動画は取得できません。")
-                        Text("取得した動画の権利は各投稿者にあります。私的利用の範囲で使ってください。")
-                    }
-                    .font(.subheadline)
+                Section("注意") {
+                    Text("YouTube側が拒否する動画（403）や、署名付きURL・POトークンが必要な動画は取得できません。取得した動画の権利は各投稿者にあります。私的利用の範囲で使ってください。")
+                        .font(.subheadline)
                 }
             }
+            .scrollContentBackground(.hidden)
+            .background(Theme.pageBackground)
             .navigationTitle("設定")
             .navigationBarTitleDisplayMode(.inline)
+            .appChrome()
+            .task {
+                youTubeSignedIn = await YouTubeSessionManager.isSignedIn()
+            }
             .sheet(isPresented: $showYouTubeLogin, onDismiss: {
                 Task { youTubeSignedIn = await YouTubeSessionManager.isSignedIn() }
             }) {

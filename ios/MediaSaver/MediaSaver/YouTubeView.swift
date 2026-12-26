@@ -54,138 +54,224 @@ struct YouTubeView: View {
 
     var body: some View {
         NavigationStack {
-            Form {
-                Section {
-                    TextField("YouTubeのリンク", text: $urlText,
-                              prompt: Text("https://www.youtube.com/watch?v=…"))
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                        .keyboardType(.URL)
-                        .focused($urlFocused)
-                        .onSubmit { Task { await fetch() } }
-                    Button {
-                        if let s = UIPasteboard.general.string {
-                            urlText = s.trimmingCharacters(in: .whitespacesAndNewlines)
+            ScrollView {
+                VStack(alignment: .leading, spacing: Theme.spaceL) {
+                    VStack(alignment: .leading, spacing: Theme.spaceM) {
+                        HStack(spacing: 0) {
+                            TextField("YouTubeのリンク", text: $urlText,
+                                      prompt: Text("https://www.youtube.com/watch?v=…"))
+                                .textInputAutocapitalization(.never)
+                                .autocorrectionDisabled()
+                                .keyboardType(.URL)
+                                .submitLabel(.go)
+                                .focused($urlFocused)
+                                .onSubmit { Task { await fetch() } }
+                            ClearTextButton(text: $urlText)
                         }
-                    } label: {
-                        Label("リンクを貼り付ける", systemImage: "doc.on.clipboard")
-                    }
-                    Button {
-                        urlFocused = false
-                        Task { await fetch() }
-                    } label: {
-                        Label(isBusy ? "取得中…" : "動画を取得する", systemImage: "arrow.down.circle")
-                            .frame(maxWidth: .infinity, minHeight: 44)
-                    }
-                    .primaryButton()
-                    .disabled(isBusy || urlText.trimmingCharacters(in: .whitespaces).isEmpty)
-                } header: {
-                    Text("YouTubeのリンク")
-                }
-
-                Section {
-                    SaveDestinationPicker()
-                } footer: {
-                    Text("ダウンロードが終わると、この保存先へ自動で保存します。")
-                }
-
-                if let info {
-                    Section("動画") {
-                        Text(info.title)
-                            .font(.headline)
-                        LabeledContent("取得方式", value: info.clientName)
-                            .font(.subheadline)
-                        if !info.fetchLog.isEmpty {
-                            Text(info.fetchLog)
-                                .font(.caption2)
-                                .foregroundStyle(.secondary)
-                        }
-                    }
-                    Section("ダウンロード形式") {
-                        ForEach(options) { opt in
+                        .appInputField(focused: urlFocused)
+                        HStack(spacing: Theme.spaceM) {
+                            // 貼り付けたらそのまま取得する（貼る→取得の2手を1手に）
                             Button {
-                                Task { await runDownload(opt) }
+                                pasteAndFetch()
                             } label: {
-                                HStack {
-                                    VStack(alignment: .leading, spacing: 2) {
-                                        Text(opt.label)
-                                            .foregroundStyle(.primary)
-                                        Text(opt.detail)
+                                Label("貼り付けて取得", systemImage: "doc.on.clipboard")
+                                    .frame(minHeight: 44)
+                            }
+                            .buttonStyle(.bordered)
+                            .disabled(isBusy)
+                            Button {
+                                urlFocused = false
+                                Task { await fetch() }
+                            } label: {
+                                Label(isBusy ? "取得中…" : "動画を取得する",
+                                      systemImage: "arrow.down.circle")
+                                    .frame(maxWidth: .infinity, minHeight: 44)
+                            }
+                            .primaryButton()
+                            .disabled(isBusy || urlText.trimmingCharacters(in: .whitespaces).isEmpty)
+                        }
+                    }
+
+                    Card {
+                        SaveDestinationPicker()
+                    }
+
+                    if let progress {
+                        Card {
+                            DownloadProgressView(progress: progress, label: "ダウンロード中…")
+                        }
+                        .transition(.opacity)
+                    }
+
+                    // 失敗の理由は、操作した場所のすぐ下に出す
+                    if !status.isEmpty {
+                        StatusBanner(message: status, isError: isError)
+                    }
+
+                    if let info {
+                        VStack(alignment: .leading, spacing: Theme.spaceS) {
+                            SectionLabel(title: "動画", detail: info.clientName)
+                            Text(info.title)
+                                .font(.headline)
+                                .fixedSize(horizontal: false, vertical: true)
+                            if !info.fetchLog.isEmpty {
+                                Text(info.fetchLog)
+                                    .font(.caption2)
+                                    .foregroundStyle(.tertiary)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                        }
+
+                        VStack(alignment: .leading, spacing: Theme.spaceS) {
+                            SectionLabel(title: "ダウンロード形式")
+                            VStack(spacing: 0) {
+                                ForEach(Array(options.enumerated()), id: \.element.id) { index, opt in
+                                    if index > 0 {
+                                        Divider().overlay(Theme.line)
+                                            .padding(.leading, 56)
+                                    }
+                                    Button {
+                                        Task { await runDownload(opt) }
+                                    } label: {
+                                        HStack(spacing: 12) {
+                                            Image(systemName: opt.audioOnly
+                                                  ? "music.note" : "film")
+                                                .foregroundStyle(.secondary)
+                                                .frame(width: 44, height: 44)
+                                                .background(Theme.placeholder)
+                                                .clipShape(RoundedRectangle(
+                                                    cornerRadius: Theme.radiusS,
+                                                    style: .continuous))
+                                            VStack(alignment: .leading, spacing: 2) {
+                                                Text(opt.label)
+                                                    .foregroundStyle(.primary)
+                                                Text(opt.detail)
+                                                    .font(.caption)
+                                                    .foregroundStyle(.secondary)
+                                            }
+                                            Spacer()
+                                            Image(systemName: "arrow.down.circle.fill")
+                                                .font(.title3)
+                                                .foregroundStyle(isBusy ? Color.secondary : Theme.accent)
+                                        }
+                                        .frame(minHeight: 56)
+                                        .contentShape(Rectangle())
+                                    }
+                                    .pressable()
+                                    .disabled(isBusy)
+                                }
+                            }
+                            .padding(.horizontal, Theme.spaceM)
+                            .padding(.vertical, Theme.spaceS)
+                            .background(Theme.cardBackground)
+                            .clipShape(RoundedRectangle(cornerRadius: Theme.radiusM,
+                                                          style: .continuous))
+                            .overlay(
+                                RoundedRectangle(cornerRadius: Theme.radiusM,
+                                                 style: .continuous)
+                                    .strokeBorder(Theme.line, lineWidth: 1)
+                            )
+                        }
+                    }
+
+                    if let resultFile {
+                        VStack(alignment: .leading, spacing: Theme.spaceS) {
+                            SectionLabel(title: "保存")
+                            Card {
+                                VStack(alignment: .leading, spacing: 4) {
+                                    if let resultItem {
+                                        resultRow("アプリ内で再生する",
+                                                  systemImage: "play.circle") {
+                                            if let url = library.resolve(resultItem) {
+                                                playing = PlayTarget(url: url)
+                                            }
+                                        }
+                                        HStack(spacing: Theme.spaceS) {
+                                            Image(systemName: "checkmark.circle.fill")
+                                                .foregroundStyle(Theme.accent)
+                                            Text("ライブラリに保存済み")
+                                                .font(.subheadline)
+                                                .foregroundStyle(.secondary)
+                                        }
+                                        .frame(minHeight: 44)
+                                    } else {
+                                        resultRow("アプリ内ライブラリに保存する",
+                                                  systemImage: "square.and.arrow.down") {
+                                            registerResult()
+                                        }
+                                    }
+                                    Divider().overlay(Theme.line)
+                                    resultRow(resultIsAudio
+                                              ? "写真アプリに保存する（音声）"
+                                              : "写真アプリに保存する",
+                                              systemImage: "photo") {
+                                        Task { await savePhotos(resultFile, audio: resultIsAudio) }
+                                    }
+                                    Divider().overlay(Theme.line)
+                                    ShareLink(item: resultFile) {
+                                        HStack(spacing: 12) {
+                                            Image(systemName: "square.and.arrow.up")
+                                                .frame(width: 24)
+                                            Text("ファイルを共有する")
+                                            Spacer()
+                                        }
+                                        .frame(minHeight: 44)
+                                        .contentShape(Rectangle())
+                                    }
+                                    .pressable()
+                                    if !savedNote.isEmpty {
+                                        Text(savedNote)
                                             .font(.caption)
                                             .foregroundStyle(.secondary)
+                                            .padding(.top, 4)
                                     }
-                                    Spacer()
-                                    Image(systemName: "arrow.down.circle")
-                                        .foregroundStyle(Theme.accent)
                                 }
-                                .frame(minHeight: 44)
-                            }
-                            .disabled(isBusy)
-                        }
-                    }
-                }
-
-                if let progress {
-                    Section("進捗") {
-                        ProgressView(value: progress) {
-                            Text("ダウンロード中… \(Int(progress * 100))%")
-                                .font(.subheadline)
-                                .monospacedDigit()
-                        }
-                    }
-                }
-
-                // 失敗の理由は、操作した場所のすぐ下に出す
-                if !status.isEmpty {
-                    Section {
-                        Text(status)
-                            .font(.footnote)
-                            .foregroundStyle(isError ? Color.red : Color.primary)
-                    }
-                }
-
-                if let resultFile {
-                    Section("保存") {
-                        if let resultItem {
-                            Button {
-                                if let url = library.resolve(resultItem) {
-                                    playing = PlayTarget(url: url)
-                                }
-                            } label: {
-                                Label("アプリ内で再生する", systemImage: "play.circle")
-                            }
-                            Label("ライブラリに保存済み", systemImage: "checkmark.circle")
-                                .font(.subheadline)
-                                .foregroundStyle(.secondary)
-                        } else {
-                            Button {
-                                registerResult()
-                            } label: {
-                                Label("アプリ内ライブラリに保存する", systemImage: "square.and.arrow.down")
                             }
                         }
-                        Button {
-                            Task { await savePhotos(resultFile, audio: resultIsAudio) }
-                        } label: {
-                            Label(resultIsAudio ? "写真アプリに保存する（音声）" : "写真アプリに保存する",
-                                  systemImage: "photo")
-                        }
-                        ShareLink(item: resultFile) {
-                            Label("ファイルを共有する", systemImage: "square.and.arrow.up")
-                        }
-                        if !savedNote.isEmpty {
-                            Text(savedNote)
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        }
                     }
                 }
+                .padding(Theme.spaceM)
+                .padding(.top, Theme.spaceS)
+                .frame(maxWidth: 560, alignment: .leading)
+                .frame(maxWidth: .infinity)
+                .animation(Theme.spring, value: progress != nil)
+                .animation(Theme.spring, value: status)
+                .animation(Theme.spring, value: info?.title)
             }
+            .scrollDismissesKeyboard(.interactively)
+            .background(Theme.pageBackground)
             .navigationTitle("YouTube動画")
             .navigationBarTitleDisplayMode(.inline)
+            .appChrome()
             .fullScreenCover(item: $playing) { target in
                 PlayerView(url: target.url)
             }
+        }
+    }
+
+    private func resultRow(_ title: String, systemImage: String,
+                           action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 12) {
+                Image(systemName: systemImage)
+                    .frame(width: 24)
+                Text(title)
+                Spacer()
+            }
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        .pressable()
+    }
+
+    /// クリップボードを貼り付け、動画リンクならそのまま取得を始める。
+    private func pasteAndFetch() {
+        guard let pasted = UIPasteboard.general.string?
+            .trimmingCharacters(in: .whitespacesAndNewlines), !pasted.isEmpty else { return }
+        urlText = pasted
+        urlFocused = false
+        if Innertube.extractVideoID(from: pasted) != nil {
+            Task { await fetch() }
         }
     }
 

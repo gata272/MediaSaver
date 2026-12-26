@@ -12,6 +12,16 @@ enum Theme {
     static let spaceL: CGFloat = 24
     static let spaceXL: CGFloat = 40
 
+    /// 角丸は用途で3段階だけ。メディアのタイルは小さめ、面は中、浮遊バーは大きめ。
+    static let radiusS: CGFloat = 10
+    static let radiusM: CGFloat = 16
+    static let radiusL: CGFloat = 22
+    /// ギャラリーグリッドの間隔。メディア同士を近づけ、周囲の余白で呼吸させる。
+    static let gridSpacing: CGFloat = 4
+
+    /// 状態変化はこの spring に統一する（跳ねない、素早い）。
+    static let spring = Animation.spring(response: 0.35, dampingFraction: 1.0)
+
     /// 紙色（ライト）/ 墨に近い暗色（ダーク）
     static let pageBackground = Color(uiColor: UIColor { trait in
         trait.userInterfaceStyle == .dark
@@ -24,6 +34,12 @@ enum Theme {
             : UIColor.white
     })
     static let line = Color.primary.opacity(0.10)
+    /// 画像読み込み中の下地。紙色より一段だけ沈めた面で、レイアウトを跳ねさせない。
+    static let placeholder = Color(uiColor: UIColor { trait in
+        trait.userInterfaceStyle == .dark
+            ? UIColor(red: 0.165, green: 0.149, blue: 0.118, alpha: 1)
+            : UIColor(red: 0.937, green: 0.925, blue: 0.890, alpha: 1)
+    })
 }
 
 /// 影を使わず、細い境界線だけで区切る面。
@@ -35,9 +51,9 @@ struct Card<Content: View>: View {
             .padding(Theme.spaceM)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(Theme.cardBackground)
-            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .clipShape(RoundedRectangle(cornerRadius: Theme.radiusM, style: .continuous))
             .overlay(
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                RoundedRectangle(cornerRadius: Theme.radiusM, style: .continuous)
                     .strokeBorder(Theme.line, lineWidth: 1)
             )
     }
@@ -124,9 +140,9 @@ struct PressableButtonStyle: ButtonStyle {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .scaleEffect(configuration.isPressed && !reduceMotion ? 0.97 : 1)
+            .scaleEffect(configuration.isPressed && !reduceMotion ? 0.96 : 1)
             .opacity(configuration.isPressed ? 0.85 : 1)
-            .animation(.easeOut(duration: 0.15), value: configuration.isPressed)
+            .animation(Theme.spring, value: configuration.isPressed)
     }
 }
 

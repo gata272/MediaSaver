@@ -47,6 +47,8 @@ struct RootView: View {
                 .tabItem { Label("設定", systemImage: "gearshape") }
                 .tag(4)
         }
+        .toolbarBackground(Theme.pageBackground, for: .tabBar)
+        .toolbarBackground(.visible, for: .tabBar)
     }
 }
 
@@ -69,8 +71,10 @@ struct HomeView: View {
         case unknown
     }
 
-    private var kind: Kind {
-        let s = input.trimmingCharacters(in: .whitespacesAndNewlines)
+    private var kind: Kind { Self.kind(of: input) }
+
+    private static func kind(of value: String) -> Kind {
+        let s = value.trimmingCharacters(in: .whitespacesAndNewlines)
         if s.isEmpty { return .unknown }
         if Innertube.extractVideoID(from: s) != nil,
            s.contains("youtube") || s.contains("youtu.be") {
@@ -99,20 +103,23 @@ struct HomeView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: Theme.spaceL) {
                     VStack(alignment: .leading, spacing: Theme.spaceM) {
-                        TextField("YouTubeのリンク、またはXアカウント", text: $input,
-                                  prompt: Text("リンクか @アカウント を貼り付け"))
-                            .textFieldStyle(.roundedBorder)
-                            .autocorrectionDisabled()
-                            .textInputAutocapitalization(.never)
-                            .focused($inputFocused)
-                            .onSubmit { open() }
+                        HStack(spacing: Theme.spaceS) {
+                            TextField("YouTubeのリンク、またはXアカウント", text: $input,
+                                      prompt: Text("リンクか @アカウント を貼り付け"))
+                                .autocorrectionDisabled()
+                                .textInputAutocapitalization(.never)
+                                .submitLabel(.go)
+                                .focused($inputFocused)
+                                .onSubmit { open() }
+                            ClearTextButton(text: $input)
+                        }
+                        .appInputField(focused: inputFocused)
                         HStack(spacing: Theme.spaceM) {
+                            // 貼り付けたら判定してそのまま開く（貼る→開くの2手を1手に）
                             Button {
-                                if let s = UIPasteboard.general.string {
-                                    input = s.trimmingCharacters(in: .whitespacesAndNewlines)
-                                }
+                                pasteAndOpen()
                             } label: {
-                                Label("貼り付ける", systemImage: "doc.on.clipboard")
+                                Label("貼り付けて開く", systemImage: "doc.on.clipboard")
                                     .frame(minHeight: 44)
                             }
                             .buttonStyle(.bordered)
@@ -125,9 +132,8 @@ struct HomeView: View {
                             .disabled(kind == .unknown)
                         }
                         if kind == .unknown, !input.trimmingCharacters(in: .whitespaces).isEmpty {
-                            Text("YouTubeのリンクか、Xのアカウント名を入れてください。")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
+                            StatusBanner(message: "YouTubeのリンクか、Xのアカウント名を入れてください。",
+                                         isError: true)
                         }
                     }
 
@@ -141,15 +147,19 @@ struct HomeView: View {
                             ScrollView(.horizontal, showsIndicators: false) {
                                 HStack(spacing: Theme.spaceS) {
                                     ForEach(accountChips, id: \.self) { name in
-                                        Button("@\(name)") {
+                                        AccountChip(
+                                            name: name,
+                                            isFavorite: favorites.favorites.contains {
+                                                $0.screenName.lowercased() == name.lowercased()
+                                            }
+                                        ) {
                                             openXAccount(name)
                                         }
-                                        .buttonStyle(.bordered)
-                                        .buttonBorderShape(.capsule)
-                                        .frame(minHeight: 44)
                                     }
                                 }
+                                .padding(.vertical, 2)
                             }
+                            .scrollClipDisabled()
                         }
                     }
 
@@ -159,27 +169,46 @@ struct HomeView: View {
                         Button {
                             selectedTab = 3
                         } label: {
-                            HStack {
-                                Text(library.items.isEmpty
-                                     ? "保存したものはここに並びます"
-                                     : "保存した動画と画像を見る")
-                                    .foregroundStyle(.primary)
+                            HStack(spacing: 12) {
+                                Image(systemName: "play.square.stack")
+                                    .foregroundStyle(.secondary)
+                                    .frame(width: 44, height: 44)
+                                    .background(Theme.placeholder)
+                                    .clipShape(RoundedRectangle(cornerRadius: Theme.radiusS,
+                                                                  style: .continuous))
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(library.items.isEmpty
+                                         ? "保存したものはここに並びます"
+                                         : "保存した動画と画像")
+                                        .foregroundStyle(.primary)
+                                    if let latest = library.items.first {
+                                        Text(latest.title)
+                                            .font(.caption)
+                                            .foregroundStyle(.secondary)
+                                            .lineLimit(1)
+                                    }
+                                }
                                 Spacer()
                                 Image(systemName: "chevron.right")
-                                    .foregroundStyle(.secondary)
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundStyle(.tertiary)
                             }
-                            .frame(minHeight: 44)
+                            .frame(minHeight: 52)
+                            .contentShape(Rectangle())
                         }
-                        .buttonStyle(.plain)
+                        .pressable()
                     }
                 }
                 .padding(Theme.spaceM)
+                .padding(.top, Theme.spaceS)
                 .frame(maxWidth: 560, alignment: .leading)
                 .frame(maxWidth: .infinity)
             }
+            .scrollDismissesKeyboard(.interactively)
             .background(Theme.pageBackground)
             .navigationTitle("メディア保存")
             .navigationBarTitleDisplayMode(.inline)
+            .appChrome()
         }
     }
 
@@ -197,15 +226,28 @@ struct HomeView: View {
     }
 
     private func open() {
-        switch kind {
+        open(input)
+    }
+
+    private func open(_ value: String) {
+        switch Self.kind(of: value) {
         case .youTube:
-            youTubeURL = input.trimmingCharacters(in: .whitespacesAndNewlines)
+            youTubeURL = value.trimmingCharacters(in: .whitespacesAndNewlines)
             selectedTab = 2
         case .xAccount:
-            openXAccount(GalleryView.accountName(from: input))
+            openXAccount(GalleryView.accountName(from: value))
         case .unknown:
             break
         }
+    }
+
+    /// クリップボードを貼り付け、判定できればそのまま画面へ進む。
+    private func pasteAndOpen() {
+        guard let pasted = UIPasteboard.general.string?
+            .trimmingCharacters(in: .whitespacesAndNewlines), !pasted.isEmpty else { return }
+        input = pasted
+        inputFocused = false
+        open(pasted)
     }
 
     private func openXAccount(_ name: String) {
@@ -230,7 +272,7 @@ struct XTabView: View {
     @ObservedObject var model: GalleryViewModel
     @Binding var username: String
     @Binding var selectedTab: Int
-    @State private var section = 0
+    @AppStorage("x_tab_section") private var section = 0
 
     var body: some View {
         VStack(spacing: 0) {
@@ -243,6 +285,7 @@ struct XTabView: View {
             .padding(.horizontal, Theme.spaceM)
             .padding(.vertical, Theme.spaceS)
             .background(Theme.pageBackground)
+            .animation(Theme.spring, value: section)
 
             switch section {
             case 1:

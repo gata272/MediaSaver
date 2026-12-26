@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 /// 自分がフォローしているアカウントの一覧（タップでその人のギャラリーへ）
 @MainActor
@@ -83,96 +84,103 @@ struct FollowingView: View {
     @StateObject private var model = FollowingViewModel()
     @EnvironmentObject private var favorites: FavoritesStore
     @State private var myUsername = ""
+    @FocusState private var inputFocused: Bool
 
     var body: some View {
         NavigationStack {
             Group {
                 if !XClient.isConfigured {
-                    VStack(spacing: 8) {
-                        Spacer()
-                        Image(systemName: "key.fill")
-                            .font(.largeTitle)
-                            .foregroundStyle(.secondary)
-                        Text("まず「設定」タブでCookieを登録してください")
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
-                        Spacer()
-                    }
-                    .frame(maxWidth: .infinity)
+                    EmptyStateView(
+                        systemImage: "key.fill",
+                        title: "Cookieが未登録です",
+                        message: "まず「設定」タブで登録してください。"
+                    )
                 } else if model.myUserId == nil {
-                    Form {
-                        Section {
-                            TextField("自分のアカウント", text: $myUsername, prompt: Text("例: nasa"))
-                                .autocorrectionDisabled()
-                                .textInputAutocapitalization(.never)
-                            Button("フォロー中を読み込む") {
-                                Task { await model.setMyUsername(myUsername) }
-                            }
-                            .disabled(myUsername.trimmingCharacters(in: .whitespaces).isEmpty || model.isLoading)
-                            if model.isLoading {
-                                HStack {
-                                    ProgressView()
-                                    Text("読み込み中…")
-                                        .font(.caption)
-                                        .foregroundStyle(.secondary)
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: Theme.spaceM) {
+                            SectionLabel(title: "自分のアカウント")
+                            HStack(spacing: Theme.spaceS) {
+                                HStack(spacing: 0) {
+                                    TextField("自分のアカウント", text: $myUsername,
+                                              prompt: Text("@アカウント"))
+                                        .autocorrectionDisabled()
+                                        .textInputAutocapitalization(.never)
+                                        .submitLabel(.go)
+                                        .focused($inputFocused)
+                                        .onSubmit {
+                                            Task { await model.setMyUsername(myUsername) }
+                                        }
+                                    ClearTextButton(text: $myUsername)
+                                }
+                                .appInputField(focused: inputFocused)
+                                // 貼り付けたらそのまま読み込む
+                                PasteIconButton(accessibilityLabel: "アカウントを貼り付けて読み込む") {
+                                    if let pasted = UIPasteboard.general.string {
+                                        myUsername = GalleryView.accountName(from: pasted)
+                                        inputFocused = false
+                                        Task { await model.setMyUsername(myUsername) }
+                                    }
                                 }
                             }
-                        } header: {
-                            Text("自分のアカウント")
-                        } footer: {
-                            Text("自分のフォロー一覧を取得するために必要です。「設定」タブの自動ログインを使った場合は、自動で設定されます。")
+                            Button {
+                                inputFocused = false
+                                Task { await model.setMyUsername(myUsername) }
+                            } label: {
+                                if model.isLoading {
+                                    ProgressView()
+                                        .tint(.white)
+                                        .frame(maxWidth: .infinity, minHeight: 44)
+                                } else {
+                                    Text("フォロー中を読み込む")
+                                        .frame(maxWidth: .infinity, minHeight: 44)
+                                }
+                            }
+                            .primaryButton()
+                            .disabled(myUsername.trimmingCharacters(in: .whitespaces).isEmpty
+                                      || model.isLoading)
+                            Text("自分のフォロー一覧を取得するために必要です。設定の自動ログインを使った場合は自動で設定されます。")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
                         }
+                        .padding(Theme.spaceM)
+                        .frame(maxWidth: 560, alignment: .leading)
+                        .frame(maxWidth: .infinity)
                     }
                 } else if model.isLoading && model.users.isEmpty {
-                    VStack {
-                        Spacer()
-                        ProgressView("読み込み中…")
-                        Spacer()
-                    }
-                    .frame(maxWidth: .infinity)
+                    LoadingStateView()
+                } else if model.users.isEmpty {
+                    EmptyStateView(
+                        systemImage: "person.2",
+                        title: "フォロー中が表示されません",
+                        message: "右上のメニューから再読み込みできます。"
+                    )
                 } else {
                     List {
                         ForEach(Array(model.users.enumerated()), id: \.element.restId) { index, user in
                             NavigationLink {
                                 UserGalleryScreen(username: user.screenName)
                             } label: {
-                                HStack(spacing: 12) {
-                                    AsyncImage(url: user.avatarURL) { image in
-                                        image.resizable().scaledToFill()
-                                    } placeholder: {
-                                        Color.gray.opacity(0.3)
-                                    }
-                                    .frame(width: 44, height: 44)
-                                    .clipShape(Circle())
-                                    VStack(alignment: .leading, spacing: 2) {
-                                        Text(user.name)
-                                            .font(.body)
-                                            .fontWeight(.medium)
-                                            .lineLimit(1)
-                                        Text("@\(user.screenName)")
-                                            .font(.subheadline)
-                                            .foregroundStyle(.secondary)
-                                    }
-                                }
-                                .padding(.vertical, 2)
-                            }
-                            .swipeActions(edge: .leading) {
-                                if favorites.contains(restId: user.restId) {
+                                HStack(spacing: Theme.spaceS) {
+                                    AccountRow(user: user)
+                                    // スワイプせず星印1タップでお気に入り切り替え
                                     Button {
-                                        favorites.remove(restId: user.restId)
+                                        favorites.toggle(user)
+                                        Haptics.selection()
                                     } label: {
-                                        Label("お気に入り解除", systemImage: "star.slash")
+                                        Image(systemName: favorites.contains(restId: user.restId)
+                                              ? "star.fill" : "star")
+                                            .contentTransition(.symbolEffect(.replace))
+                                            .foregroundStyle(favorites.contains(restId: user.restId)
+                                                             ? Theme.accent : Color.secondary)
+                                            .frame(width: 44, height: 44)
                                     }
-                                    .tint(.gray)
-                                } else {
-                                    Button {
-                                        favorites.add(user)
-                                    } label: {
-                                        Label("お気に入り", systemImage: "star")
-                                    }
-                                    .tint(Theme.accent)
+                                    .buttonStyle(.borderless)
+                                    .accessibilityLabel(favorites.contains(restId: user.restId)
+                                                        ? "お気に入り解除" : "お気に入り")
                                 }
                             }
+                            .listRowBackground(Theme.cardBackground)
+                            .listRowSeparatorTint(Theme.line)
                             .onAppear {
                                 if index >= model.users.count - 8 {
                                     Task { await model.loadMore() }
@@ -180,21 +188,29 @@ struct FollowingView: View {
                             }
                         }
                         if model.isLoadingMore {
-                            HStack {
+                            HStack(spacing: Theme.spaceS) {
                                 Spacer()
-                                ProgressView()
+                                ProgressView().tint(Theme.accent)
+                                Text("さらに読み込み中…")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
                                 Spacer()
                             }
+                            .listRowBackground(Color.clear)
+                            .listRowSeparator(.hidden)
                         }
                     }
                     .listStyle(.plain)
+                    .scrollContentBackground(.hidden)
                     .refreshable {
                         await model.reload()
                     }
                 }
             }
+            .background(Theme.pageBackground)
             .navigationTitle("フォロー中")
             .navigationBarTitleDisplayMode(.inline)
+            .appChrome()
             .toolbar {
                 if model.myUserId != nil {
                     ToolbarItem(placement: .topBarTrailing) {

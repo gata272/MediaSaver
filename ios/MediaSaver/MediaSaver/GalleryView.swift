@@ -105,66 +105,74 @@ struct MediaGridView: View {
     @State private var notice: String? = nil
 
     private let columns = [
-        GridItem(.flexible(), spacing: 2),
-        GridItem(.flexible(), spacing: 2),
-        GridItem(.flexible(), spacing: 2),
+        GridItem(.flexible(), spacing: Theme.gridSpacing),
+        GridItem(.flexible(), spacing: Theme.gridSpacing),
+        GridItem(.flexible(), spacing: Theme.gridSpacing),
     ]
+
+    private var allChecked: Bool {
+        !model.items.isEmpty && checkedIDs.count == model.items.count
+    }
 
     var body: some View {
         ScrollView {
             if let user = model.user {
                 HStack(spacing: 12) {
-                    CachedImage(url: user.avatarURL)
-                        .frame(width: 48, height: 48)
+                    CachedImage(url: user.avatarURL, placeholderSystemImage: "person.fill")
+                        .frame(width: 52, height: 52)
                         .clipShape(Circle())
+                        .overlay(Circle().strokeBorder(Theme.line, lineWidth: 1))
                     VStack(alignment: .leading, spacing: 2) {
                         Text(user.name)
                             .font(.headline)
-                        Text("@\(user.screenName)  メディア \(user.mediaCount)件")
+                            .lineLimit(1)
+                        Text("@\(user.screenName) ・ メディア \(user.mediaCount)件")
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                            .monospacedDigit()
                     }
-                    Spacer()
+                    Spacer(minLength: 0)
                     if !model.items.isEmpty {
-                        Button {
-                            selecting.toggle()
-                            if !selecting {
-                                checkedIDs = []
+                        CircleIconButton(
+                            systemImage: selecting ? "checkmark.circle.fill" : "checkmark.circle",
+                            isActive: selecting,
+                            accessibilityLabel: "複数選択"
+                        ) {
+                            withAnimation(Theme.spring) {
+                                selecting.toggle()
+                                if !selecting { checkedIDs = [] }
                             }
-                        } label: {
-                            Image(systemName: selecting ? "checkmark.circle.fill" : "checkmark.circle")
-                                .font(.title3)
-                                .foregroundStyle(selecting ? Theme.accent : .secondary)
+                            Haptics.selection()
                         }
-                        .accessibilityLabel("複数選択")
                     }
-                    Button {
+                    CircleIconButton(
+                        systemImage: favorites.contains(restId: user.restId) ? "star.fill" : "star",
+                        isActive: favorites.contains(restId: user.restId),
+                        accessibilityLabel: "お気に入り"
+                    ) {
                         favorites.toggle(user)
-                    } label: {
-                        Image(systemName: favorites.contains(restId: user.restId) ? "star.fill" : "star")
-                            .font(.title3)
-                            .foregroundStyle(favorites.contains(restId: user.restId) ? Theme.accent : .secondary)
+                        Haptics.selection()
                     }
-                    .accessibilityLabel("お気に入り")
                 }
-                .padding(.horizontal, 12)
-                .padding(.bottom, 8)
+                .padding(.horizontal, Theme.spaceM)
+                .padding(.top, Theme.spaceS)
+                .padding(.bottom, Theme.spaceM)
             }
 
             if model.items.isEmpty && !model.isLoading {
-                Text("画像が見つかりませんでした。別のアカウントを指定してみてください。")
-                    .foregroundStyle(.secondary)
-                    .padding(.top, 40)
+                EmptyStateView(
+                    systemImage: "photo.on.rectangle.angled",
+                    title: "画像が見つかりませんでした",
+                    message: "別のアカウントを指定してみてください。"
+                )
+                .frame(minHeight: 320)
             }
-            LazyVGrid(columns: columns, spacing: 2) {
+            LazyVGrid(columns: columns, spacing: Theme.gridSpacing) {
                 ForEach(Array(model.items.enumerated()), id: \.element.id) { index, item in
                     Button {
                         if selecting {
-                            if checkedIDs.contains(item.id) {
-                                checkedIDs.remove(item.id)
-                            } else {
-                                checkedIDs.insert(item.id)
-                            }
+                            toggleChecked(item)
                         } else {
                             selection = GallerySelection(id: item.id)
                         }
@@ -172,18 +180,61 @@ struct MediaGridView: View {
                         CachedImage(url: item.thumbURL)
                             .frame(minWidth: 0, maxWidth: .infinity)
                             .aspectRatio(1, contentMode: .fill)
-                            .clipped()
-                            .overlay(alignment: .topTrailing) {
+                            .clipShape(RoundedRectangle(cornerRadius: Theme.radiusS,
+                                                          style: .continuous))
+                            .overlay {
                                 if selecting {
-                                    Image(systemName: checkedIDs.contains(item.id) ? "checkmark.circle.fill" : "circle")
-                                        .font(.title3)
-                                        .foregroundStyle(checkedIDs.contains(item.id) ? Theme.accent : .white)
-                                        .shadow(radius: 2)
-                                        .padding(4)
+                                    if !checkedIDs.contains(item.id) {
+                                        RoundedRectangle(cornerRadius: Theme.radiusS,
+                                                         style: .continuous)
+                                            .fill(Color.black.opacity(0.18))
+                                    }
+                                    RoundedRectangle(cornerRadius: Theme.radiusS,
+                                                     style: .continuous)
+                                        .strokeBorder(
+                                            checkedIDs.contains(item.id)
+                                                ? Theme.accent : Color.clear,
+                                            lineWidth: 3)
                                 }
                             }
+                            .overlay(alignment: .topTrailing) {
+                                if selecting {
+                                    SelectionBadge(isSelected: checkedIDs.contains(item.id))
+                                        .padding(6)
+                                }
+                            }
+                            .scaleEffect(selecting && checkedIDs.contains(item.id) ? 0.97 : 1)
+                            .animation(Theme.spring, value: checkedIDs.contains(item.id))
+                            .animation(Theme.spring, value: selecting)
                     }
-                    .buttonStyle(.plain)
+                    .pressable()
+                    .contextMenu {
+                        // 長押しから直接保存・選択へ（ビューアを開く手数を省く）
+                        Button {
+                            startBulkSave([item])
+                        } label: {
+                            Label("この画像を保存する", systemImage: "square.and.arrow.down")
+                        }
+                        Button {
+                            withAnimation(Theme.spring) {
+                                selecting = true
+                                checkedIDs.insert(item.id)
+                            }
+                            Haptics.selection()
+                        } label: {
+                            Label("選択する", systemImage: "checkmark.circle")
+                        }
+                        if let url = item.origURL {
+                            ShareLink(item: url) {
+                                Label("共有する", systemImage: "square.and.arrow.up")
+                            }
+                        }
+                        if let url = item.tweetURL {
+                            Link(destination: url) {
+                                Label("ポストを開く", systemImage: "link")
+                            }
+                        }
+                    }
                     .onAppear {
                         if index >= model.items.count - 6 {
                             Task { await model.loadMore() }
@@ -191,45 +242,30 @@ struct MediaGridView: View {
                     }
                 }
             }
+            .padding(.horizontal, Theme.spaceM)
             if model.isLoadingMore {
-                ProgressView()
-                    .padding()
-            }
-        }
-        .safeAreaInset(edge: .bottom) {
-            if selecting {
-                HStack(spacing: 12) {
-                    if let progress = saveProgress {
-                        ProgressView()
-                        Text("保存中… \(progress.done)/\(progress.total)")
-                            .font(.subheadline)
-                        Spacer()
-                        Button("保存を中止する", role: .destructive) {
-                            saveTask?.cancel()
-                        }
-                    } else {
-                        Text("\(checkedIDs.count)件選択中")
-                            .font(.subheadline)
-                        Spacer()
-                        Button("すべて保存する") {
-                            startBulkSave(model.items)
-                        }
-                        Button("選択を保存する") {
-                            startBulkSave(model.items.filter { checkedIDs.contains($0.id) })
-                        }
-                        .primaryButton()
-                        .disabled(checkedIDs.isEmpty)
-                        Button("選択をやめる") {
-                            selecting = false
-                            checkedIDs = []
-                        }
-                    }
+                HStack(spacing: Theme.spaceS) {
+                    ProgressView()
+                        .tint(Theme.accent)
+                    Text("さらに読み込み中…")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
                 }
-                .padding(.horizontal, 12)
-                .padding(.vertical, 8)
-                .background(.bar)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, Theme.spaceM)
+            } else if !model.items.isEmpty {
+                Color.clear.frame(height: Theme.spaceM)
             }
         }
+        .background(Theme.pageBackground)
+        .safeAreaInset(edge: .bottom) {
+            if selecting || saveProgress != nil {
+                selectionBar
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+        }
+        .animation(Theme.spring, value: selecting)
+        .animation(Theme.spring, value: saveProgress != nil)
         .alert("エラー", isPresented: Binding(
             get: { model.errorMessage != nil },
             set: { if !$0 { model.errorMessage = nil } }
@@ -252,6 +288,80 @@ struct MediaGridView: View {
                 .environmentObject(library)
                 .environmentObject(favorites)
         }
+    }
+
+    /// 選択モードの浮遊バー。進捗・全選択・保存をここに集約する。
+    private var selectionBar: some View {
+        VStack(spacing: 12) {
+            if let progress = saveProgress {
+                HStack(spacing: 12) {
+                    DownloadProgressView(
+                        progress: progress.total > 0
+                            ? Double(progress.done) / Double(progress.total) : nil,
+                        label: "保存中… \(progress.done)/\(progress.total)件")
+                    Button(role: .destructive) {
+                        saveTask?.cancel()
+                    } label: {
+                        Image(systemName: "xmark.circle.fill")
+                            .font(.title3)
+                            .frame(width: 44, height: 44)
+                    }
+                    .accessibilityLabel("保存を中止する")
+                }
+            } else {
+                HStack(spacing: Theme.spaceS) {
+                    Text("\(checkedIDs.count)件選択中")
+                        .font(.subheadline.weight(.medium))
+                        .monospacedDigit()
+                    Spacer()
+                    Button(allChecked ? "選択を解除" : "すべて選択") {
+                        withAnimation(Theme.spring) {
+                            checkedIDs = allChecked ? [] : Set(model.items.map(\.id))
+                        }
+                        Haptics.selection()
+                    }
+                    .font(.subheadline)
+                    .frame(minHeight: 44)
+                    Button {
+                        withAnimation(Theme.spring) {
+                            selecting = false
+                            checkedIDs = []
+                        }
+                    } label: {
+                        Image(systemName: "xmark")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                            .frame(width: 44, height: 44)
+                    }
+                    .accessibilityLabel("選択をやめる")
+                }
+                HStack(spacing: Theme.spaceM) {
+                    Button("すべて保存") {
+                        startBulkSave(model.items)
+                    }
+                    .buttonStyle(.bordered)
+                    .frame(minHeight: 44)
+                    Button("選択を保存する") {
+                        startBulkSave(model.items.filter { checkedIDs.contains($0.id) })
+                    }
+                    .primaryButton()
+                    .frame(maxWidth: .infinity, minHeight: 44)
+                    .disabled(checkedIDs.isEmpty)
+                }
+            }
+        }
+        .floatingBar()
+    }
+
+    private func toggleChecked(_ item: MediaItem) {
+        withAnimation(Theme.spring) {
+            if checkedIDs.contains(item.id) {
+                checkedIDs.remove(item.id)
+            } else {
+                checkedIDs.insert(item.id)
+            }
+        }
+        Haptics.selection()
     }
 
     /// まとめて保存（原寸をキャッシュ経由で取得し、1枚ずつ写真ライブラリへ）
@@ -287,6 +397,7 @@ struct MediaGridView: View {
             saveProgress = nil
             selecting = false
             checkedIDs = []
+            if !wasCancelled && failed == 0 { Haptics.success() }
             if wasCancelled {
                 notice = "\(done)/\(targets.count)件まで保存して中止しました"
             } else if failed == 0 {
@@ -307,18 +418,15 @@ struct UserGalleryScreen: View {
     var body: some View {
         Group {
             if model.user == nil && model.errorMessage == nil {
-                VStack {
-                    Spacer()
-                    ProgressView("読み込み中…")
-                    Spacer()
-                }
-                .frame(maxWidth: .infinity)
+                LoadingStateView()
             } else {
                 MediaGridView(model: model)
             }
         }
+        .background(Theme.pageBackground)
         .navigationTitle("@\(username)")
         .navigationBarTitleDisplayMode(.inline)
+        .appChrome()
         .task {
             await model.search(username: username)
             if model.user != nil {
@@ -356,21 +464,24 @@ struct GalleryView: View {
             VStack(spacing: 0) {
                 VStack(alignment: .leading, spacing: Theme.spaceM) {
                     HStack(spacing: Theme.spaceS) {
-                        TextField("Xアカウント", text: $username, prompt: Text("例: nasa"))
-                            .textFieldStyle(.roundedBorder)
-                            .autocorrectionDisabled()
-                            .textInputAutocapitalization(.never)
-                            .focused($inputFocused)
-                            .onSubmit { performSearch() }
-                        Button {
-                            if let s = UIPasteboard.general.string {
-                                username = Self.accountName(from: s)
-                            }
-                        } label: {
-                            Image(systemName: "doc.on.clipboard")
-                                .frame(width: 44, height: 44)
+                        HStack(spacing: 0) {
+                            TextField("Xアカウント", text: $username, prompt: Text("@アカウント"))
+                                .autocorrectionDisabled()
+                                .textInputAutocapitalization(.never)
+                                .submitLabel(.search)
+                                .focused($inputFocused)
+                                .onSubmit { performSearch() }
+                            ClearTextButton(text: $username)
                         }
-                        .accessibilityLabel("アカウントを貼り付ける")
+                        .appInputField(focused: inputFocused)
+                        // 貼り付けたらそのまま検索する（貼る→見るの2手を1手に）
+                        PasteIconButton(accessibilityLabel: "アカウントを貼り付けて見る") {
+                            if let pasted = UIPasteboard.general.string {
+                                username = Self.accountName(from: pasted)
+                                inputFocused = false
+                                performSearch()
+                            }
+                        }
                         Button("画像を見る") {
                             inputFocused = false
                             performSearch()
@@ -384,16 +495,20 @@ struct GalleryView: View {
                         ScrollView(.horizontal, showsIndicators: false) {
                             HStack(spacing: Theme.spaceS) {
                                 ForEach(accountChips, id: \.self) { name in
-                                    Button("@\(name)") {
+                                    AccountChip(
+                                        name: name,
+                                        isFavorite: favorites.favorites.contains {
+                                            $0.screenName.lowercased() == name.lowercased()
+                                        }
+                                    ) {
                                         username = name
                                         performSearch()
                                     }
-                                    .buttonStyle(.bordered)
-                                    .buttonBorderShape(.capsule)
-                                    .frame(minHeight: 44)
                                 }
                             }
+                            .padding(.vertical, 2)
                         }
+                        .scrollClipDisabled()
                     }
 
                     SaveDestinationPicker()
@@ -401,52 +516,33 @@ struct GalleryView: View {
                 .padding(Theme.spaceM)
 
                 Divider()
+                    .overlay(Theme.line)
 
                 if !XClient.isConfigured {
-                    VStack(spacing: Theme.spaceM) {
-                        Spacer()
-                        Image(systemName: "key.fill")
-                            .font(.largeTitle)
-                            .foregroundStyle(.secondary)
-                        Text("XのCookieが未登録です。設定でログインすると画像を見られます。")
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
-                            .multilineTextAlignment(.center)
-                        Button("設定を開く") { selectedTab = 4 }
-                            .primaryButton()
-                            .frame(minHeight: 44)
-                        Spacer()
+                    EmptyStateView(
+                        systemImage: "key.fill",
+                        title: "XのCookieが未登録です",
+                        message: "設定でログインすると画像を見られます。",
+                        actionTitle: "設定を開く"
+                    ) {
+                        selectedTab = 4
                     }
-                    .frame(maxWidth: .infinity)
-                    .padding(Theme.spaceM)
                 } else if model.isLoading {
-                    VStack {
-                        Spacer()
-                        ProgressView("読み込み中…")
-                        Spacer()
-                    }
-                    .frame(maxWidth: .infinity)
+                    LoadingStateView()
                 } else if model.user != nil {
                     MediaGridView(model: model)
                 } else {
-                    VStack(spacing: Theme.spaceS) {
-                        Spacer()
-                        Image(systemName: "photo.stack")
-                            .font(.largeTitle)
-                            .foregroundStyle(.secondary)
-                        Text("アカウントを指定して「画像を見る」を押すと、そのアカウントの投稿画像が一覧表示されます。")
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
-                            .multilineTextAlignment(.center)
-                        Spacer()
-                    }
-                    .frame(maxWidth: .infinity)
-                    .padding(Theme.spaceM)
+                    EmptyStateView(
+                        systemImage: "photo.stack",
+                        title: "アカウントを指定してください",
+                        message: "投稿画像がここに一覧表示されます。"
+                    )
                 }
             }
             .background(Theme.pageBackground)
             .navigationTitle("X画像")
             .navigationBarTitleDisplayMode(.inline)
+            .appChrome()
         }
     }
 

@@ -18,15 +18,16 @@ struct XSettingsSection: View {
                     } label: {
                         Label("XにログインしてCookieを取得する", systemImage: "person.crop.circle.badge.checkmark")
                     }
-                    if configured {
-                        Text("Cookie登録済みです。X画像タブで使えます。")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
+                    HStack {
+                        Text("状態")
+                        Spacer()
+                        StatusPill(title: configured ? "Cookie登録済み" : "未登録",
+                                   isActive: configured)
                     }
                 } header: {
                     Text("Xアカウント")
                 } footer: {
-                    Text("アプリ内の画面でXにログインすると、Cookie（auth_token / ct0）を自動で取り込みます。PCは不要です。ログイン情報は x.com との通信にのみ使われます。")
+                    Text("アプリ内でXにログインすると、Cookieを自動で取り込みます。送信先は x.com のみです。")
                 }
 
                 Section {
@@ -56,7 +57,7 @@ struct XSettingsSection: View {
                 } header: {
                     Text("Cookie（Xへのログイン情報）")
                 } footer: {
-                    Text("Cookieはこの端末のKeychainに保存され、送信先は x.com のみです。アカウント制限のリスクを避けるため、メインアカウントではなくサブアカウントのCookieを推奨します。")
+                    Text("CookieはKeychainに保存されます。アカウント制限を避けるため、サブアカウントの利用を推奨します。")
                 }
 
                 Section("Cookieの取得方法（手動の場合・PCが必要）") {
@@ -69,13 +70,9 @@ struct XSettingsSection: View {
                     .font(.subheadline)
                 }
 
-                Section("X画像の注意") {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text("この方法はXの公式APIではなく、Web版Xが使う内部の仕組みを利用しています。X側の仕様変更で突然動かなくなる場合があります")
-                        Text("鍵アカウントのメディアは、そのアカウントをフォローしているアカウントのCookieでないと取得できません")
-                        Text("取得した画像の権利は各投稿者にあります。私的利用の範囲で使ってください")
-                    }
-                    .font(.subheadline)
+                Section("注意") {
+                    Text("公式APIではなくWeb版Xの内部の仕組みを使うため、仕様変更で動かなくなる場合があります。鍵アカウントはフォロー中のアカウントのCookieが必要です。画像の権利は各投稿者にあります。")
+                        .font(.subheadline)
                 }
         .onAppear {
                 authToken = KeychainHelper.get("auth_token") ?? ""
@@ -110,8 +107,11 @@ struct XSettingsSection: View {
                 show.wrappedValue.toggle()
             } label: {
                 Image(systemName: show.wrappedValue ? "eye.slash" : "eye")
+                    .foregroundStyle(.secondary)
+                    .frame(width: 44, height: 44)
             }
             .buttonStyle(.plain)
+            .accessibilityLabel(show.wrappedValue ? "隠す" : "表示する")
         }
     }
 }

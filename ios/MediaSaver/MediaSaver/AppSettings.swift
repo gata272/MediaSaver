@@ -80,12 +80,14 @@ struct SaveDestinationPicker: View {
                         }
                     }
                     .pickerStyle(.segmented)
-                    .frame(maxWidth: 260)
+                    .frame(maxWidth: 260, minHeight: 36)
                 }
             }
             Text(settings.saveDestination.detail)
                 .font(.caption)
                 .foregroundStyle(.secondary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.85)
         }
     }
 }
