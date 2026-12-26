@@ -1,0 +1,824 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<title>メディア保存</title>
+<style>
+  :root{
+    --accent:#007aff;
+    --accent-soft:rgba(0,122,255,.12);
+    --danger:#ff3b30;
+    --danger-soft:rgba(255,59,48,.10);
+    --bg:#f2f2f7;
+    --card:#ffffff;
+    --inset:#e9e9ee;
+    --text:#1c1c1e;
+    --sub:#8a8a8e;
+    --line:rgba(60,60,67,.14);
+    --radius:16px;
+    --radius-s:10px;
+    --shadow:0 10px 30px rgba(0,0,0,.18);
+  }
+  @media (prefers-color-scheme: dark){
+    :root{
+      --bg:#000000;
+      --card:#1c1c1e;
+      --inset:#2c2c2e;
+      --text:#f2f2f7;
+      --sub:#98989f;
+      --line:rgba(84,84,88,.45);
+      --shadow:0 10px 30px rgba(0,0,0,.55);
+    }
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;padding:0}
+  body{
+    font-family:-apple-system,BlinkMacSystemFont,"Hiragino Sans","Noto Sans JP",sans-serif;
+    background:var(--bg);color:var(--text);
+    padding-bottom:calc(84px + env(safe-area-inset-bottom));
+  }
+  button{font:inherit;color:inherit;background:none;border:none;cursor:pointer;padding:0}
+  button:active{opacity:.72}
+  input{font:inherit;color:inherit}
+  :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+
+  header{
+    position:sticky;top:0;z-index:20;
+    background:color-mix(in srgb, var(--bg) 82%, transparent);
+    -webkit-backdrop-filter:blur(16px) saturate(1.6);
+    backdrop-filter:blur(16px) saturate(1.6);
+    border-bottom:1px solid var(--line);
+    padding:calc(10px + env(safe-area-inset-top)) 16px 10px;
+  }
+  .head-row{display:flex;align-items:center;gap:12px;max-width:760px;margin:0 auto}
+  h1{font-size:20px;font-weight:700;margin:0;letter-spacing:.01em}
+  .head-stats{margin-left:auto;text-align:right;font-size:12px;color:var(--sub);line-height:1.35;font-variant-numeric:tabular-nums}
+  .head-stats b{color:var(--text);font-size:15px;font-weight:600}
+  .toolbar{max-width:760px;margin:10px auto 0;display:flex;gap:8px}
+  .search{
+    flex:1;min-width:0;display:flex;align-items:center;gap:6px;
+    background:var(--inset);border-radius:var(--radius-s);padding:0 10px;min-height:38px;
+  }
+  .search svg{flex:none;color:var(--sub)}
+  .search input{flex:1;min-width:0;border:none;background:none;outline:none;font-size:16px}
+  .search input::placeholder{color:var(--sub)}
+  select{
+    appearance:none;-webkit-appearance:none;
+    background:var(--inset);border:none;border-radius:var(--radius-s);
+    min-height:38px;padding:0 28px 0 10px;font-size:14px;color:var(--text);
+    background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' stroke='%238a8a8e' stroke-width='1.6' fill='none' stroke-linecap='round'/%3E%3C/svg%3E");
+    background-repeat:no-repeat;background-position:right 10px center;
+  }
+
+  main{max-width:760px;margin:0 auto;padding:14px 16px 0}
+
+  .import{
+    background:var(--card);border:1px solid var(--line);border-radius:var(--radius);
+    padding:14px;
+  }
+  .import.drag{border-color:var(--accent);background:var(--accent-soft)}
+  .import-row{display:flex;gap:10px}
+  .primary{
+    flex:1;min-height:46px;border-radius:12px;background:var(--accent);color:#fff;
+    font-size:15px;font-weight:600;display:flex;align-items:center;justify-content:center;gap:7px;
+  }
+  .url-row{display:flex;gap:8px;margin-top:10px}
+  .url-row input{
+    flex:1;min-width:0;background:var(--inset);border:none;border-radius:var(--radius-s);
+    padding:0 12px;min-height:42px;font-size:16px;outline:none;
+  }
+  .url-row input::placeholder{color:var(--sub)}
+  .url-btn{
+    flex:none;min-height:42px;padding:0 16px;border-radius:var(--radius-s);
+    background:var(--accent-soft);color:var(--accent);font-weight:600;font-size:14px;
+  }
+  .url-btn:disabled{opacity:.45;cursor:default}
+  .drop-hint{margin:10px 2px 0;font-size:12px;color:var(--sub);text-align:center}
+  @media (hover:none){.drop-hint{display:none}}
+
+  .grid{
+    margin-top:16px;display:grid;gap:4px;
+    grid-template-columns:repeat(auto-fill,minmax(104px,1fr));
+  }
+  @media (max-width:430px){.grid{grid-template-columns:repeat(3,1fr)}}
+  .tile{
+    position:relative;aspect-ratio:1;border-radius:var(--radius-s);overflow:hidden;
+    background:var(--inset);text-align:left;display:block;width:100%;
+  }
+  .tile img,.tile video{width:100%;height:100%;object-fit:cover;display:block;pointer-events:none}
+  .tile .badge{
+    position:absolute;left:6px;bottom:6px;max-width:calc(100% - 12px);
+    background:rgba(0,0,0,.55);color:#fff;font-size:11px;line-height:1;
+    padding:4px 7px;border-radius:999px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+    font-variant-numeric:tabular-nums;
+  }
+  .tile .kind{
+    position:absolute;right:6px;top:6px;width:26px;height:26px;border-radius:50%;
+    background:rgba(0,0,0,.45);color:#fff;display:flex;align-items:center;justify-content:center;
+  }
+  .tile.audio{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;padding:10px}
+  .tile.audio .disc{
+    width:52px;height:52px;border-radius:50%;flex:none;
+    background:var(--accent-soft);color:var(--accent);
+    display:flex;align-items:center;justify-content:center;
+  }
+  .tile.audio .name{
+    font-size:12px;line-height:1.35;text-align:center;color:var(--text);
+    display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;
+    word-break:break-all;
+  }
+
+  .empty{padding:64px 20px;text-align:center;color:var(--sub)}
+  .empty svg{opacity:.5}
+  .empty p{margin:12px 0 0;font-size:15px}
+  .empty .sub{font-size:13px;margin-top:5px}
+
+  /* ビューア */
+  .viewer{
+    position:fixed;inset:0;z-index:50;background:#000;color:#fff;
+    display:none;flex-direction:column;
+  }
+  .viewer.open{display:flex}
+  .viewer-bar{
+    flex:none;display:flex;align-items:center;gap:4px;
+    padding:calc(8px + env(safe-area-inset-top)) 10px 8px;
+  }
+  .viewer-title{
+    flex:1;min-width:0;font-size:14px;font-weight:600;text-align:center;
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 6px;
+  }
+  .viewer-meta{font-size:11px;color:rgba(255,255,255,.6);font-weight:400;margin-top:2px;font-variant-numeric:tabular-nums}
+  .vbtn{
+    flex:none;width:44px;height:44px;border-radius:50%;color:#fff;
+    display:flex;align-items:center;justify-content:center;
+  }
+  .vbtn:active{background:rgba(255,255,255,.16);opacity:1}
+  .vbtn.danger{color:#ff6961}
+  .viewer-body{
+    flex:1;min-height:0;display:flex;align-items:center;justify-content:center;
+    overflow:hidden;touch-action:none;position:relative;
+  }
+  .viewer-body img{max-width:100%;max-height:100%;object-fit:contain;user-select:none;-webkit-user-drag:none}
+  .viewer-body video{max-width:100%;max-height:100%;width:100%}
+  .viewer-audio{text-align:center;padding:24px;width:100%;max-width:480px}
+  .viewer-audio .disc{
+    width:120px;height:120px;border-radius:50%;margin:0 auto 22px;
+    background:rgba(0,122,255,.18);color:var(--accent);
+    display:flex;align-items:center;justify-content:center;
+  }
+  .viewer-audio audio{width:100%}
+  .viewer-foot{
+    flex:none;display:flex;justify-content:center;gap:10px;
+    padding:10px 16px calc(14px + env(safe-area-inset-bottom));
+  }
+  .viewer-foot button{
+    min-height:44px;padding:0 20px;border-radius:999px;font-size:14px;font-weight:600;
+    background:rgba(255,255,255,.14);color:#fff;display:flex;align-items:center;gap:7px;
+  }
+  .viewer-foot .del{background:rgba(255,59,48,.18);color:#ff6961}
+
+  /* 通知 */
+  .toast{
+    position:fixed;left:16px;right:16px;z-index:60;
+    bottom:calc(16px + env(safe-area-inset-bottom));
+    max-width:560px;margin:0 auto;
+    background:var(--card);border:1px solid var(--line);border-radius:14px;
+    box-shadow:var(--shadow);
+    padding:10px 8px 10px 14px;display:none;align-items:center;gap:10px;
+    font-size:14px;line-height:1.45;
+  }
+  .toast.show{display:flex}
+  .toast.error{border-color:var(--danger);background:var(--danger-soft)}
+  .toast .msg{flex:1;min-width:0;word-break:break-word}
+  .toast .act{
+    flex:none;min-height:44px;padding:0 14px;color:var(--accent);font-weight:600;font-size:14px;
+  }
+  .toast .close{
+    flex:none;width:40px;height:44px;color:var(--sub);
+    display:flex;align-items:center;justify-content:center;
+  }
+
+  .drop-overlay{
+    position:fixed;inset:0;z-index:40;display:none;align-items:center;justify-content:center;
+    background:rgba(0,122,255,.14);border:3px dashed var(--accent);
+    color:var(--accent);font-size:18px;font-weight:700;pointer-events:none;
+  }
+  .drop-overlay.show{display:flex}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="head-row">
+    <h1>メディア保存</h1>
+    <div class="head-stats" id="stats"></div>
+  </div>
+  <div class="toolbar">
+    <label class="search">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.8-3.8"/></svg>
+      <input id="query" type="search" placeholder="タイトルで探す" autocomplete="off">
+    </label>
+    <select id="sort" aria-label="並び替え">
+      <option value="new">新しい順</option>
+      <option value="old">古い順</option>
+      <option value="size">サイズ順</option>
+      <option value="name">名前順</option>
+    </select>
+  </div>
+</header>
+
+<main>
+  <section class="import" id="importBox">
+    <div class="import-row">
+      <button class="primary" id="pickBtn" type="button">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4m0 0 4 4m-4-4L8 8"/><path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></svg>
+        ファイルを選ぶ
+      </button>
+    </div>
+    <input id="fileInput" type="file" accept="image/*,video/*,audio/*" multiple hidden>
+    <form class="url-row" id="urlForm">
+      <input id="urlInput" type="url" inputmode="url" placeholder="URLから保存" autocomplete="off">
+      <button class="url-btn" id="urlBtn" type="submit">保存</button>
+    </form>
+    <p class="drop-hint">ここへドラッグ＆ドロップでも取り込めます</p>
+  </section>
+
+  <div class="grid" id="grid"></div>
+  <div class="empty" id="empty" hidden>
+    <svg width="52" height="52" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="8.5" cy="10" r="1.6"/><path d="m5 17 4.5-4.5 3 3L16 12l3 3"/></svg>
+    <p id="emptyTitle">ライブラリは空です</p>
+    <p class="sub" id="emptySub">ファイルを選ぶか、URLから保存してください</p>
+  </div>
+</main>
+
+<div class="drop-overlay" id="dropOverlay">ドロップして取り込む</div>
+
+<div class="viewer" id="viewer" role="dialog" aria-modal="true" aria-label="ビューア">
+  <div class="viewer-bar">
+    <button class="vbtn" id="viewerClose" type="button" aria-label="閉じる">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
+    </button>
+    <div class="viewer-title">
+      <div id="viewerTitle"></div>
+      <div class="viewer-meta" id="viewerMeta"></div>
+    </div>
+    <button class="vbtn" id="viewerDownload" type="button" aria-label="ダウンロード">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v12m0 0 4-4m-4 4-4-4"/><path d="M4 17v2a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-2"/></svg>
+    </button>
+  </div>
+  <div class="viewer-body" id="viewerBody"></div>
+  <div class="viewer-foot">
+    <button type="button" id="viewerDownload2">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v12m0 0 4-4m-4 4-4-4"/><path d="M4 17v2a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-2"/></svg>
+      ダウンロード
+    </button>
+    <button type="button" class="del" id="viewerDelete">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2m3 0-1 13a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1L6 7"/></svg>
+      削除
+    </button>
+  </div>
+</div>
+
+<div class="toast" id="toast" role="status">
+  <div class="msg" id="toastMsg"></div>
+  <button class="act" id="toastAction" type="button" hidden></button>
+  <button class="close" id="toastClose" type="button" aria-label="通知を閉じる">
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
+  </button>
+</div>
+
+<script>
+"use strict";
+
+/* ---------- IndexedDB ---------- */
+const DB_NAME = "mediasaver-pages";
+const STORE = "items";
+let dbPromise = null;
+
+function openDB() {
+  if (!dbPromise) {
+    dbPromise = new Promise((resolve, reject) => {
+      const req = indexedDB.open(DB_NAME, 1);
+      req.onupgradeneeded = () => {
+        const db = req.result;
+        if (!db.objectStoreNames.contains(STORE)) {
+          db.createObjectStore(STORE, { keyPath: "id" });
+        }
+      };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    });
+  }
+  return dbPromise;
+}
+
+async function idb(mode, run) {
+  const db = await openDB();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(STORE, mode);
+    const store = tx.objectStore(STORE);
+    let result;
+    const req = run(store);
+    if (req) {
+      req.onsuccess = () => { result = req.result; };
+      req.onerror = () => reject(req.error);
+    }
+    tx.oncomplete = () => resolve(result);
+    tx.onerror = () => reject(tx.error);
+    tx.onabort = () => reject(tx.error);
+  });
+}
+
+const dbAll = () => idb("readonly", (s) => s.getAll());
+const dbPut = (item) => idb("readwrite", (s) => s.put(item));
+const dbDelete = (id) => idb("readwrite", (s) => s.delete(id));
+
+/* ---------- 状態 ---------- */
+let items = [];               // {id,title,kind,mime,size,savedAt,blob}
+const objectURLs = new Map(); // id -> URL（サムネイル用）
+let currentId = null;         // ビューア表示中
+let viewerURL = null;
+let undoState = null;         // {item, timer}
+let toastTimer = null;
+
+const $ = (id) => document.getElementById(id);
+const gridEl = $("grid"), emptyEl = $("empty"), statsEl = $("stats");
+const queryEl = $("query"), sortEl = $("sort");
+
+sortEl.value = localStorage.getItem("mediasaver.sort") || "new";
+if (!["new", "old", "size", "name"].includes(sortEl.value)) sortEl.value = "new";
+
+/* ---------- ユーティリティ ---------- */
+function kindOf(mime, name) {
+  if (mime.startsWith("image/")) return "image";
+  if (mime.startsWith("video/")) return "video";
+  if (mime.startsWith("audio/")) return "audio";
+  const ext = (name || "").split(".").pop().toLowerCase();
+  if (["jpg","jpeg","png","gif","webp","avif","heic","heif","bmp","svg"].includes(ext)) return "image";
+  if (["mp4","mov","webm","m4v","mkv"].includes(ext)) return "video";
+  if (["mp3","m4a","aac","ogg","wav","flac","opus"].includes(ext)) return "audio";
+  return null;
+}
+
+function formatSize(bytes) {
+  if (bytes < 1024) return bytes + " B";
+  const units = ["KB", "MB", "GB"];
+  let v = bytes / 1024, i = 0;
+  while (v >= 1024 && i < units.length - 1) { v /= 1024; i++; }
+  return (v >= 100 ? v.toFixed(0) : v.toFixed(1)) + " " + units[i];
+}
+
+function formatDate(ts) {
+  const d = new Date(ts);
+  const now = new Date();
+  const sameDay = d.toDateString() === now.toDateString();
+  const time = d.toLocaleTimeString("ja-JP", { hour: "numeric", minute: "2-digit" });
+  if (sameDay) return "今日 " + time;
+  return d.toLocaleDateString("ja-JP", { month: "numeric", day: "numeric" }) + " " + time;
+}
+
+const KIND_LABEL = { image: "画像", video: "動画", audio: "音声" };
+
+function urlFor(item) {
+  let url = objectURLs.get(item.id);
+  if (!url) {
+    url = URL.createObjectURL(item.blob);
+    objectURLs.set(item.id, url);
+  }
+  return url;
+}
+
+function releaseURL(id) {
+  const url = objectURLs.get(id);
+  if (url) { URL.revokeObjectURL(url); objectURLs.delete(id); }
+}
+
+/* ---------- 通知 ---------- */
+function showToast(message, options = {}) {
+  const toast = $("toast");
+  $("toastMsg").textContent = message;
+  toast.classList.toggle("error", !!options.error);
+  const act = $("toastAction");
+  if (options.actionTitle && options.action) {
+    act.hidden = false;
+    act.textContent = options.actionTitle;
+    act.onclick = () => { hideToast(); options.action(); };
+  } else {
+    act.hidden = true;
+    act.onclick = null;
+  }
+  toast.classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(hideToast, options.duration || 5000);
+}
+function hideToast() {
+  $("toast").classList.remove("show");
+  clearTimeout(toastTimer);
+}
+$("toastClose").addEventListener("click", hideToast);
+
+/* ---------- 一覧描画 ---------- */
+function visibleItems() {
+  const q = queryEl.value.trim().toLowerCase();
+  let list = q ? items.filter((it) => it.title.toLowerCase().includes(q)) : [...items];
+  switch (sortEl.value) {
+    case "old":  list.sort((a, b) => a.savedAt - b.savedAt); break;
+    case "size": list.sort((a, b) => b.size - a.size); break;
+    case "name": list.sort((a, b) => a.title.localeCompare(b.title, "ja", { numeric: true })); break;
+    default:     list.sort((a, b) => b.savedAt - a.savedAt);
+  }
+  return list;
+}
+
+const ICONS = {
+  video: '<svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.5v13l11-6.5z"/></svg>',
+  audio: '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V6l10-2v11"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="15" r="2.5"/></svg>',
+};
+
+function render() {
+  const total = items.reduce((sum, it) => sum + it.size, 0);
+  statsEl.innerHTML = items.length
+    ? "<b>" + items.length + "</b> 件<br>" + formatSize(total)
+    : "";
+
+  const list = visibleItems();
+  gridEl.textContent = "";
+  const frag = document.createDocumentFragment();
+
+  for (const item of list) {
+    const tile = document.createElement("button");
+    tile.type = "button";
+    tile.className = "tile" + (item.kind === "audio" ? " audio" : "");
+    tile.setAttribute("aria-label", item.title + "（" + KIND_LABEL[item.kind] + "）を開く");
+
+    if (item.kind === "image") {
+      const img = document.createElement("img");
+      img.src = urlFor(item);
+      img.alt = "";
+      img.loading = "lazy";
+      tile.appendChild(img);
+    } else if (item.kind === "video") {
+      const video = document.createElement("video");
+      video.src = urlFor(item) + "#t=0.1";
+      video.muted = true;
+      video.playsInline = true;
+      video.preload = "metadata";
+      tile.appendChild(video);
+      const kind = document.createElement("span");
+      kind.className = "kind";
+      kind.innerHTML = ICONS.video;
+      tile.appendChild(kind);
+    } else {
+      const disc = document.createElement("span");
+      disc.className = "disc";
+      disc.innerHTML = ICONS.audio;
+      tile.appendChild(disc);
+      const name = document.createElement("span");
+      name.className = "name";
+      name.textContent = item.title;
+      tile.appendChild(name);
+    }
+
+    if (item.kind !== "audio") {
+      const badge = document.createElement("span");
+      badge.className = "badge";
+      badge.textContent = formatSize(item.size);
+      tile.appendChild(badge);
+    }
+
+    tile.addEventListener("click", () => openViewer(item.id));
+    frag.appendChild(tile);
+  }
+  gridEl.appendChild(frag);
+
+  const isEmpty = list.length === 0;
+  emptyEl.hidden = !isEmpty;
+  if (isEmpty) {
+    if (items.length === 0) {
+      $("emptyTitle").textContent = "ライブラリは空です";
+      $("emptySub").textContent = "ファイルを選ぶか、URLから保存してください";
+    } else {
+      $("emptyTitle").textContent = "見つかりませんでした";
+      $("emptySub").textContent = "「" + queryEl.value.trim() + "」に合うものはありません";
+    }
+  }
+}
+
+/* ---------- 取り込み ---------- */
+async function addBlob(blob, title) {
+  const kind = kindOf(blob.type || "", title);
+  if (!kind) return null;
+  const item = {
+    id: (crypto.randomUUID ? crypto.randomUUID() : Date.now() + "-" + Math.random()),
+    title: title || "無題",
+    kind,
+    mime: blob.type || "application/octet-stream",
+    size: blob.size,
+    savedAt: Date.now(),
+    blob,
+  };
+  await dbPut(item);
+  items.push(item);
+  return item;
+}
+
+async function importFiles(fileList) {
+  const files = [...fileList];
+  if (!files.length) return;
+  let added = 0, skipped = 0;
+  for (const file of files) {
+    try {
+      const item = await addBlob(file, file.name);
+      if (item) added++; else skipped++;
+    } catch (e) {
+      skipped++;
+    }
+  }
+  render();
+  if (added && !skipped) {
+    showToast(added + " 件を保存しました", { duration: 3000 });
+  } else if (added && skipped) {
+    showToast(added + " 件を保存しました（" + skipped + " 件は画像・動画・音声ではないため除きました）");
+  } else {
+    showToast("保存できませんでした。画像・動画・音声ファイルを選んでください。", { error: true });
+  }
+}
+
+$("pickBtn").addEventListener("click", () => $("fileInput").click());
+$("fileInput").addEventListener("change", (e) => {
+  importFiles(e.target.files);
+  e.target.value = "";
+});
+
+/* ドラッグ＆ドロップ */
+const importBox = $("importBox"), dropOverlay = $("dropOverlay");
+let dragDepth = 0;
+window.addEventListener("dragenter", (e) => {
+  if (![...e.dataTransfer.types].includes("Files")) return;
+  dragDepth++;
+  dropOverlay.classList.add("show");
+  importBox.classList.add("drag");
+});
+window.addEventListener("dragleave", () => {
+  dragDepth = Math.max(0, dragDepth - 1);
+  if (!dragDepth) {
+    dropOverlay.classList.remove("show");
+    importBox.classList.remove("drag");
+  }
+});
+window.addEventListener("dragover", (e) => e.preventDefault());
+window.addEventListener("drop", (e) => {
+  e.preventDefault();
+  dragDepth = 0;
+  dropOverlay.classList.remove("show");
+  importBox.classList.remove("drag");
+  if (e.dataTransfer.files.length) importFiles(e.dataTransfer.files);
+});
+
+/* URLから保存 */
+$("urlForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const input = $("urlInput"), btn = $("urlBtn");
+  const raw = input.value.trim();
+  if (!raw) return;
+  let url;
+  try {
+    url = new URL(raw);
+    if (!/^https?:$/.test(url.protocol)) throw new Error("scheme");
+  } catch {
+    showToast("URLの形式が正しくありません。https:// から始まるURLを入れてください。", { error: true });
+    return;
+  }
+  btn.disabled = true;
+  btn.textContent = "取得中…";
+  try {
+    const res = await fetch(url.href);
+    if (!res.ok) {
+      throw new Error("http:" + res.status);
+    }
+    const blob = await res.blob();
+    let name = decodeURIComponent(url.pathname.split("/").filter(Boolean).pop() || "");
+    if (!name || !name.includes(".")) {
+      const ext = (blob.type.split("/")[1] || "bin").split(";")[0];
+      name = (name || "download") + "." + ext;
+    }
+    const item = await addBlob(blob, name);
+    if (!item) {
+      showToast("取得できましたが、画像・動画・音声ではありませんでした（" + (blob.type || "種類不明") + "）。", { error: true });
+      return;
+    }
+    input.value = "";
+    render();
+    showToast("「" + item.title + "」を保存しました", { duration: 3000 });
+  } catch (err) {
+    if (String(err.message).startsWith("http:")) {
+      showToast("取得に失敗しました（HTTP " + err.message.slice(5) + "）。URLが正しいか確認してください。", { error: true });
+    } else {
+      showToast("取得できませんでした。相手サイトが他サイトからの取得（CORS）を許可していない可能性が高いです。その場合は、ファイルを一度ダウンロードしてから「ファイルを選ぶ」で取り込んでください。", { error: true, duration: 8000 });
+    }
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "保存";
+  }
+});
+
+/* ---------- 検索・並び替え ---------- */
+queryEl.addEventListener("input", render);
+sortEl.addEventListener("change", () => {
+  localStorage.setItem("mediasaver.sort", sortEl.value);
+  render();
+});
+
+/* ---------- ビューア ---------- */
+const viewerEl = $("viewer"), viewerBody = $("viewerBody");
+
+function currentItem() {
+  return items.find((it) => it.id === currentId) || null;
+}
+
+function openViewer(id) {
+  const item = items.find((it) => it.id === id);
+  if (!item) return;
+  currentId = id;
+  $("viewerTitle").textContent = item.title;
+  $("viewerMeta").textContent =
+    KIND_LABEL[item.kind] + " ・ " + formatSize(item.size) + " ・ " + formatDate(item.savedAt);
+
+  viewerBody.textContent = "";
+  if (viewerURL) { URL.revokeObjectURL(viewerURL); viewerURL = null; }
+  viewerURL = URL.createObjectURL(item.blob);
+
+  if (item.kind === "image") {
+    const img = document.createElement("img");
+    img.src = viewerURL;
+    img.alt = item.title;
+    setupZoom(img);
+    viewerBody.appendChild(img);
+  } else if (item.kind === "video") {
+    const video = document.createElement("video");
+    video.src = viewerURL;
+    video.controls = true;
+    video.playsInline = true;
+    video.autoplay = true;
+    viewerBody.appendChild(video);
+  } else {
+    const wrap = document.createElement("div");
+    wrap.className = "viewer-audio";
+    const disc = document.createElement("div");
+    disc.className = "disc";
+    disc.innerHTML = ICONS.audio.replace('width="26" height="26"', 'width="52" height="52"');
+    const audio = document.createElement("audio");
+    audio.src = viewerURL;
+    audio.controls = true;
+    audio.autoplay = true;
+    wrap.append(disc, audio);
+    viewerBody.appendChild(wrap);
+  }
+
+  viewerEl.classList.add("open");
+  document.body.style.overflow = "hidden";
+}
+
+function closeViewer() {
+  const media = viewerBody.querySelector("video, audio");
+  if (media) media.pause();
+  viewerBody.textContent = "";
+  if (viewerURL) { URL.revokeObjectURL(viewerURL); viewerURL = null; }
+  viewerEl.classList.remove("open");
+  document.body.style.overflow = "";
+  currentId = null;
+}
+
+/* 画像のピンチ／ダブルタップ拡大 */
+function setupZoom(img) {
+  let scale = 1, tx = 0, ty = 0;
+  let startDist = 0, startScale = 1, startX = 0, startY = 0, startTx = 0, startTy = 0;
+  let lastTap = 0;
+  const pointers = new Map();
+
+  const apply = () => {
+    img.style.transform = "translate(" + tx + "px," + ty + "px) scale(" + scale + ")";
+  };
+  const reset = () => { scale = 1; tx = 0; ty = 0; apply(); };
+
+  img.addEventListener("pointerdown", (e) => {
+    img.setPointerCapture(e.pointerId);
+    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pointers.size === 1) {
+      startX = e.clientX; startY = e.clientY; startTx = tx; startTy = ty;
+      const now = Date.now();
+      if (now - lastTap < 300) {
+        if (scale > 1) reset(); else { scale = 2.5; apply(); }
+        lastTap = 0;
+      } else {
+        lastTap = now;
+      }
+    } else if (pointers.size === 2) {
+      const [a, b] = [...pointers.values()];
+      startDist = Math.hypot(a.x - b.x, a.y - b.y);
+      startScale = scale;
+    }
+  });
+  img.addEventListener("pointermove", (e) => {
+    if (!pointers.has(e.pointerId)) return;
+    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pointers.size === 2) {
+      const [a, b] = [...pointers.values()];
+      const dist = Math.hypot(a.x - b.x, a.y - b.y);
+      if (startDist > 0) {
+        scale = Math.min(6, Math.max(1, startScale * dist / startDist));
+        if (scale === 1) { tx = 0; ty = 0; }
+        apply();
+      }
+    } else if (pointers.size === 1 && scale > 1) {
+      tx = startTx + (e.clientX - startX);
+      ty = startTy + (e.clientY - startY);
+      apply();
+    }
+  });
+  const end = (e) => {
+    pointers.delete(e.pointerId);
+    if (pointers.size === 1) {
+      const [p] = [...pointers.values()];
+      startX = p.x; startY = p.y; startTx = tx; startTy = ty;
+    }
+    if (scale <= 1) reset();
+  };
+  img.addEventListener("pointerup", end);
+  img.addEventListener("pointercancel", end);
+}
+
+$("viewerClose").addEventListener("click", closeViewer);
+viewerBody.addEventListener("click", (e) => {
+  if (e.target === viewerBody) closeViewer();
+});
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && viewerEl.classList.contains("open")) closeViewer();
+});
+
+function downloadCurrent() {
+  const item = currentItem();
+  if (!item) return;
+  const url = URL.createObjectURL(item.blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = item.title;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10000);
+}
+$("viewerDownload").addEventListener("click", downloadCurrent);
+$("viewerDownload2").addEventListener("click", downloadCurrent);
+
+/* ---------- 削除（取り消し可能） ---------- */
+async function deleteCurrent() {
+  const item = currentItem();
+  if (!item) return;
+  closeViewer();
+  items = items.filter((it) => it.id !== item.id);
+  render();
+
+  // 数秒間はDBから消さず、「元に戻す」で復元できるようにする
+  if (undoState) {
+    clearTimeout(undoState.timer);
+    await dbDelete(undoState.item.id).catch(() => {});
+    releaseURL(undoState.item.id);
+  }
+  undoState = {
+    item,
+    timer: setTimeout(async () => {
+      await dbDelete(item.id).catch(() => {});
+      releaseURL(item.id);
+      if (undoState && undoState.item.id === item.id) undoState = null;
+    }, 6000),
+  };
+  showToast("「" + item.title + "」を削除しました", {
+    duration: 6000,
+    actionTitle: "元に戻す",
+    action: () => {
+      if (!undoState || undoState.item.id !== item.id) return;
+      clearTimeout(undoState.timer);
+      undoState = null;
+      items.push(item);
+      render();
+    },
+  });
+}
+$("viewerDelete").addEventListener("click", deleteCurrent);
+
+/* ---------- 起動 ---------- */
+(async () => {
+  try {
+    items = (await dbAll()) || [];
+  } catch (e) {
+    items = [];
+    showToast("保存データを読み込めませんでした。ブラウザの保存領域が使えない状態かもしれません。", { error: true, duration: 8000 });
+  }
+  render();
+})();
+</script>
+</body>
+</html>
